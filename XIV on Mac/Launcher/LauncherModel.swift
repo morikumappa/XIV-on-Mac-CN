@@ -424,6 +424,8 @@ final class LauncherModel: ObservableObject {
                         username: trimmed, sndaId: outcome.SndaId, tgt: outcome.Tgt,
                         quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid))
                 status = "国服登录成功"
+                CNLog.sdo.notice("login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public)")
+                sheet = nil
                 notice = AppNotice(
                     "国服登录成功",
                     "账号：\(outcome.InputUserId)\n"
@@ -431,8 +433,10 @@ final class LauncherModel: ObservableObject {
                         + "tgt：\(outcome.Tgt.isEmpty ? "（空）" : String(outcome.Tgt.prefix(16)) + "…")\n"
                         + "会话已存入 Keychain（cas.sdo.com）。游戏启动链路（P4）尚未接入。")
             } catch let error as SdoError {
+                CNLog.sdo.error("login 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.message)
             } catch {
+                CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public)）：\(error.localizedDescription, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.localizedDescription)
             }
         }

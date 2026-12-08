@@ -7,8 +7,15 @@
 //
 
 import Foundation
+import os
 import KeychainAccess
 import XIVLauncher
+
+/// CN 联调日志：`log show --predicate 'subsystem == "com.xivmac.cn"'` 可读
+enum CNLog {
+    static let sdo = Logger(subsystem: "com.xivmac.cn", category: "SdoLogin")
+}
+private let sdoLog = CNLog.sdo
 
 // MARK: - 数据结构（对应附录 A 的 JSON 契约）
 
@@ -80,20 +87,47 @@ enum SdoBridge {
         return String(cString: cString)
     }
 
+    /// 联调日志：错误 payload 全文、成功 payload 只打结构摘要（不打 token 值）
+    private static func logPayload(_ payload: String, ok: Bool) {
+        if ok {
+            let fields = payload.split(separator: ",").map { part -> String in
+                guard let i = part.firstIndex(of: ":") else { return String(part) }
+                let value = part[part.index(after: i)...].trimmingCharacters(in: .init(charactersIn: "\" }"))
+                let key = part[..<i].trimmingCharacters(in: .init(charactersIn: "\" "))
+                return value.isEmpty ? String(key) : "\(key):<len \(value.count)>"
+            }
+            sdoLog.notice("sdo ok → \(fields.joined(separator: ", "), privacy: .public)")
+        } else {
+            sdoLog.error("sdo err → \(payload, privacy: .public)")
+        }
+    }
+
     static func getEndpoint() throws -> SdoEndpoint {
-        try call(read(trySdoGetEndpoint()), as: SdoEndpoint.self)
+        sdoLog.notice("getEndpoint →")
+        let payload = read(trySdoGetEndpoint())
+        do { let r = try call(payload, as: SdoEndpoint.self)
+            logPayload(payload, ok: true); return r
+        } catch { logPayload(payload, ok: false); throw error }
     }
 
     static func login(
         account: String, password: String, otp: String?
     ) throws -> SdoLoginOutcome {
-        try call(read(trySdoLogin(account, password, otp, false)), as: SdoLoginOutcome.self)
+        sdoLog.notice("login → account=\(account.prefix(3))…(len \(account.count)) otp=\(otp == nil ? "无" : "有")")
+        let payload = read(trySdoLogin(account, password, otp, false))
+        do { let r = try call(payload, as: SdoLoginOutcome.self)
+            logPayload(payload, ok: true); return r
+        } catch { logPayload(payload, ok: false); throw error }
     }
 
     static func oneClickLogin(
         sessionKey: String, sndaId: String
     ) throws -> SdoLoginOutcome {
-        try call(read(trySdoOneClickLogin(sessionKey, sndaId, false)), as: SdoLoginOutcome.self)
+        sdoLog.notice("oneClickLogin → sndaId=\(sndaId.prefix(3))…(len \(sndaId.count))")
+        let payload = read(trySdoOneClickLogin(sessionKey, sndaId, false))
+        do { let r = try call(payload, as: SdoLoginOutcome.self)
+            logPayload(payload, ok: true); return r
+        } catch { logPayload(payload, ok: false); throw error }
     }
 
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明
