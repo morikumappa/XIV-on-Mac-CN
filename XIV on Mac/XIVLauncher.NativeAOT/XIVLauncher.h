@@ -10,6 +10,11 @@ void fakeLogin(void);
 
 const char *tryLoginToGame(const char *username, const char *password, const char *otp, bool repair);
 
+/* CN (国服) 导出，见开发计划附录 A；返回 JSON 由调用方 free */
+const char *trySdoGetEndpoint(void);
+const char *trySdoLogin(const char *username, const char *password, const char *otp, bool repair);
+const char *trySdoOneClickLogin(const char *sessionKey, const char *sndaId, bool repair);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

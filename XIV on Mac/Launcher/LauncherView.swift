@@ -49,6 +49,7 @@ struct LauncherView: View {
             case .otp:
                 OTPSetupView(username: model.username, save: model.saveOTP)
             case .rosetta: rosettaSheet
+            case .sdoLogin: SdoLoginSheet(model: model)
             }
         }
         .fileImporter(
@@ -275,6 +276,14 @@ struct LauncherView: View {
             .xomPrimaryButton().controlSize(.large)
             .keyboardShortcut(.defaultAction).disabled(!model.canLogin)
             .padding(.top, 2)
+            Button {
+                model.sheet = .sdoLogin
+            } label: {
+                Text("国服登录（测试）").font(.caption)
+            }
+            .buttonStyle(.link)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.top, 4)
         }
         .onAppear(perform: focusFirstEmptyField)
     }

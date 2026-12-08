@@ -13,7 +13,7 @@ import SwiftUI
 final class LauncherModel: ObservableObject {
     enum Phase { case preparing, ready, login, patching, repairing, playing }
     enum Sheet: String, Identifiable {
-        case installer, otp, rosetta
+        case installer, otp, rosetta, sdoLogin
         var id: String { rawValue }
     }
 
@@ -44,6 +44,9 @@ final class LauncherModel: ObservableObject {
     @Published var newsUnavailable = false
     @Published var notice: AppNotice?
     @Published var sheet: Sheet?
+    // CN：国服登录（§6）。端点自动解析（不做大区 UI，§6.2）
+    @Published var sdoEndpoint: SdoEndpoint?
+    @Published var sdoLoginRunning = false
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -99,6 +102,7 @@ final class LauncherModel: ObservableObject {
         started = true
         self.migrated = migrated
         Task { await refreshNews() }
+        fetchSdoEndpoint()
         status = String(localized: "Loading saved accounts…")
         let saved = try? await backgroundWork {
             (Settings.credentials, LoginCredentials.accounts)
@@ -387,6 +391,51 @@ final class LauncherModel: ObservableObject {
             runningGames > 0
             ? String(localized: "Game running")
             : String(localized: "Ready to play")
+    }
+
+    // MARK: - CN 国服登录（§6）
+
+    /// 端点自动解析；失败不致命（sheet 内显示"未获取"，登录时后端会重新解析）
+    func fetchSdoEndpoint() {
+        Task {
+            sdoEndpoint = try? await backgroundWork { try SdoBridge.getEndpoint() }
+        }
+    }
+
+    /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
+    /// 游戏启动链路（P4）尚未接入，本阶段只到"拿到 LoginResult"（§6 验收）。
+    func sdoLogin(account: String, password: String, otp: String?) {
+        guard !sdoLoginRunning else { return }
+        let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !password.isEmpty else { return }
+        sdoLoginRunning = true
+        status = "正在登录盛趣通行证…"
+        Task {
+            defer { sdoLoginRunning = false }
+            do {
+                let outcome = try await backgroundWork {
+                    try SdoBridge.login(
+                        account: trimmed, password: password,
+                        otp: (otp?.isEmpty ?? true) ? nil : otp)
+                }
+                SdoCredentials.save(account: trimmed, password: password)
+                SdoCredentials.saveSession(
+                    SdoLoginSession(
+                        username: trimmed, sndaId: outcome.SndaId, tgt: outcome.Tgt,
+                        quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid))
+                status = "国服登录成功"
+                notice = AppNotice(
+                    "国服登录成功",
+                    "账号：\(outcome.InputUserId)\n"
+                        + "sndaId：\(outcome.SndaId.isEmpty ? "（空）" : outcome.SndaId)\n"
+                        + "tgt：\(outcome.Tgt.isEmpty ? "（空）" : String(outcome.Tgt.prefix(16)) + "…")\n"
+                        + "会话已存入 Keychain（cas.sdo.com）。游戏启动链路（P4）尚未接入。")
+            } catch let error as SdoError {
+                notice = AppNotice("国服登录失败", error.message)
+            } catch {
+                notice = AppNotice("国服登录失败", error.localizedDescription)
+            }
+        }
     }
 
 }
