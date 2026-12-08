@@ -289,6 +289,21 @@ struct LauncherView: View {
             HStack(spacing: 0) {
                 Spacer()
                 Button {
+                    model.sdoCheckUpdate()
+                } label: {
+                    if model.sdoCheckingUpdate {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("检查中…").font(.caption)
+                        }
+                    } else {
+                        Text("检查游戏更新（测试）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoCheckingUpdate)
+                Text("  ")
+                Button {
                     model.sdoStartGame()
                 } label: {
                     if model.sdoGameRunning {

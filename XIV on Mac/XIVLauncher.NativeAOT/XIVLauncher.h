@@ -26,6 +26,9 @@ const char *trySdoPushLoginCancel(int handle);
 /* CN 启动游戏（P4）：入参为登录结果 JSON（需含 tgt/guid），TGT 实时换 ticket 后 wine 启动，返回 {"Pid":n} */
 const char *trySdoStartGame(const char *loginResult);
 
+/* CN 版本检查（P5）：入参为游戏目录路径，返回 {"State":"latest|needs-update|needs-boot-update","Version":…,"UniqueId":…,"Patches":[…]} */
+const char *tryGameCheckUpdate(const char *gamePath);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

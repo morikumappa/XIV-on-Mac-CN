@@ -48,6 +48,7 @@ final class LauncherModel: ObservableObject {
     @Published var sdoEndpoint: SdoEndpoint?
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
+    @Published var sdoCheckingUpdate = false
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -153,27 +154,17 @@ final class LauncherModel: ObservableObject {
     }
 
     private func checkBoot(thenLogin: Bool = false) async {
-        phase = .preparing
-        status = String(localized: "Checking for updates…")
-        do {
-            let patches = try await backgroundWork { try Patch.bootPatches }
-            if !patches.isEmpty && (FFXIVApp().installed || thenLogin) {
-                phase = .patching
-                try await patcher.install(patches)
-            }
-            phase = .ready
-            status = String(localized: "Ready to play")
-            let bypass = NSEvent.modifierFlags.contains(.shift)
-            if thenLogin {
-                login()
-            } else {
-                pendingAutoLogin = autoLogin && !bypass
-                attemptAutoLogin()
-            }
-        } catch {
-            restoreIdle()
-            notice = AppNotice(
-                "PATCH_ERROR_MESSAGE", error.localizedDescription)
+        // CN（v3.13 事故教训）：上游 boot 检查走国际服端点（patch-bootver.ffxiv.com），
+        // 对国服游戏会返回国际服 boot 补丁并被自动安装，已实际污染国服 boot 目录。
+        // 国服 boot 更新改走 SdoGameUpdateServices（P5，tryGameCheckUpdate），CN 版在此禁用上游链。
+        phase = .ready
+        status = String(localized: "Ready to play")
+        let bypass = NSEvent.modifierFlags.contains(.shift)
+        if thenLogin {
+            login()
+        } else {
+            pendingAutoLogin = autoLogin && !bypass
+            attemptAutoLogin()
         }
     }
 
@@ -445,6 +436,44 @@ final class LauncherModel: ObservableObject {
             } catch {
                 CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public)）：\(error.localizedDescription, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.localizedDescription)
+            }
+        }
+    }
+
+    /// P5 版本检查（§9.1）：POST 国服 patch 端点，空 body=已最新；补丁安装（tryGameApplyPatch）尚未接入
+    func sdoCheckUpdate() {
+        guard !sdoCheckingUpdate else { return }
+        sdoCheckingUpdate = true
+        status = "正在检查游戏更新…"
+        Task {
+            defer { sdoCheckingUpdate = false }
+            do {
+                let result = try await backgroundWork { try SdoBridge.checkGameUpdate() }
+                switch result.State {
+                case "latest":
+                    status = "游戏已是最新（\(result.Version)）"
+                    notice = AppNotice("已是最新版本", "当前游戏版本：\(result.Version)")
+                case "needs-update":
+                    let count = result.Patches?.count ?? 0
+                    status = "有 \(count) 个更新待安装"
+                    notice = AppNotice(
+                        "发现游戏更新",
+                        "当前版本：\(result.Version)\n待安装补丁：\(count) 个\n补丁下载安装（P5 第二阶段）尚未接入，请稍后再试。")
+                case "needs-boot-update":
+                    status = "boot 需要修复"
+                    notice = AppNotice(
+                        "启动器文件校验失败",
+                        "boot 目录哈希与服务端不匹配（409）。\n可能游戏文件被改动，请通过官方启动器或重新安装修复后再试。")
+                default:
+                    status = "未知更新状态：\(result.State)"
+                }
+            } catch let error as SdoError {
+                CNLog.sdo.error("checkUpdate 失败：\(error.message, privacy: .public)")
+                notice = AppNotice("检查更新失败", error.message)
+                status = "检查更新失败"
+            } catch {
+                notice = AppNotice("检查更新失败", error.localizedDescription)
+                status = "检查更新失败"
             }
         }
     }

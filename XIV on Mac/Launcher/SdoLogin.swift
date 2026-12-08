@@ -79,6 +79,23 @@ struct SdoStartGameOutcome: Codable {
     let Pid: Int
 }
 
+/// 国服版本检查返回：State = latest / needs-update / needs-boot-update
+struct SdoPatchEntry: Codable {
+    let VersionId: String?
+    let HashType: String?
+    let Url: String?
+    let HashBlockSize: Int64?
+    let Hashes: [String]?
+    let Length: Int64?
+}
+
+struct SdoUpdateCheckOutcome: Codable {
+    let State: String
+    let Version: String
+    let UniqueId: String?
+    let Patches: [SdoPatchEntry]?
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -223,6 +240,17 @@ enum SdoBridge {
         let payload = read(trySdoStartGame(json))
         do { let r = try call(payload, as: SdoStartGameOutcome.self)
             sdoLog.notice("startGame ok：pid=\(r.Pid)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    // MARK: 版本检查（P5 §9.1：POST {AreaPatch}/shanda_release_chs_game/{ver}）
+
+    static func checkGameUpdate() throws -> SdoUpdateCheckOutcome {
+        sdoLog.notice("checkGameUpdate → path=\(Settings.gamePath.path)")
+        let payload = read(tryGameCheckUpdate(Settings.gamePath.path))
+        do { let r = try call(payload, as: SdoUpdateCheckOutcome.self)
+            sdoLog.notice("checkGameUpdate → State=\(r.State, privacy: .public) ver=\(r.Version, privacy: .public) patches=\(r.Patches?.count ?? 0)")
             return r
         } catch { logPayload(payload, ok: false); throw error }
     }
