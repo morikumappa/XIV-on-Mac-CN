@@ -2,7 +2,8 @@
 //  SdoLoginSheet.swift
 //  XIV on Mac
 //
-//  CN：国服登录面板（开发计划 §6）。账密 + 动态码（可选）；不做大区选择 UI（合服后端点自动解析，§6.2）。
+//  CN：国服登录面板（开发计划 §6）。账密登录：密码栏填静态密码或叨鱼动态密码（静密锁账号，v3.13 实测）；
+//  国服 cas 协议只有账号+密码两个常驻因子，无独立 OTP 栏（动态元素均按需弹出：验证码/扫码/推送）。不做大区选择 UI（§6.2）。
 //
 
 import SwiftUI
@@ -11,12 +12,11 @@ struct SdoLoginSheet: View {
     @ObservedObject var model: LauncherModel
     @State private var account = ""
     @State private var password = ""
-    @State private var otp = ""
     @State private var prefilled = false
     @FocusState private var focused: Field?
 
     private enum Field {
-        case account, password, otp
+        case account, password
     }
 
     private var canSubmit: Bool {
@@ -51,22 +51,13 @@ struct SdoLoginSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 7) {
-                Text("密码").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text("密码")
+                    Spacer()
+                    Text("静态密码或叨鱼动态密码（静密锁账号）").foregroundStyle(.tertiary)
+                }.font(.caption).foregroundStyle(.secondary)
                 SecureField("密码", text: $password)
                     .textContentType(.password).focused($focused, equals: .password)
-                    .onSubmit { submit() }
-                    .textFieldStyle(.plain).padding(11)
-                    .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-            }
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text("动态码（OTP）")
-                    Spacer()
-                    Text("可选").foregroundStyle(.tertiary)
-                }.font(.caption).foregroundStyle(.secondary)
-                TextField("动态码（OTP）", text: $otp)
-                    .textContentType(.oneTimeCode).focused($focused, equals: .otp)
                     .onSubmit { submit() }
                     .textFieldStyle(.plain).padding(11)
                     .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
@@ -106,6 +97,7 @@ struct SdoLoginSheet: View {
 
     private func submit() {
         guard canSubmit else { return }
-        model.sdoLogin(account: account, password: password, otp: otp)
+        // 国服协议无独立 OTP（v3.13），otp 固定 nil；SdoBridge.login 保留参数以对齐上游导出签名
+        model.sdoLogin(account: account, password: password, otp: nil)
     }
 }
