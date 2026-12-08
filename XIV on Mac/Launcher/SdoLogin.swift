@@ -96,6 +96,22 @@ struct SdoUpdateCheckOutcome: Codable {
     let Patches: [SdoPatchEntry]?
 }
 
+/// V3 官方清单完整性校验：Kind = missing/size-mismatch/md5-mismatch/extra
+struct SdoIntegrityProblem: Codable {
+    let Path: String
+    let Kind: String
+    let ExpectedSize: Int64
+    let ActualSize: Int64
+}
+
+struct SdoIntegrityOutcome: Codable {
+    let State: String
+    let TotalListed: Int
+    let Checked: Int
+    let Ok: Int
+    let Problems: [SdoIntegrityProblem]?
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -251,6 +267,15 @@ enum SdoBridge {
         let payload = read(tryGameCheckUpdate(Settings.gamePath.path))
         do { let r = try call(payload, as: SdoUpdateCheckOutcome.self)
             sdoLog.notice("checkGameUpdate → State=\(r.State, privacy: .public) ver=\(r.Version, privacy: .public) patches=\(r.Patches?.count ?? 0)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func integrityCheck(deep: Bool) throws -> SdoIntegrityOutcome {
+        sdoLog.notice("integrityCheck → deep=\(deep) path=\(Settings.gamePath.path)")
+        let payload = read(tryGameIntegrityCheck(Settings.gamePath.path, deep))
+        do { let r = try call(payload, as: SdoIntegrityOutcome.self)
+            sdoLog.notice("integrityCheck → State=\(r.State, privacy: .public) ok=\(r.Ok)/\(r.TotalListed) problems=\(r.Problems?.count ?? 0)")
             return r
         } catch { logPayload(payload, ok: false); throw error }
     }

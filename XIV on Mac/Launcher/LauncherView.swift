@@ -289,6 +289,21 @@ struct LauncherView: View {
             HStack(spacing: 0) {
                 Spacer()
                 Button {
+                    model.sdoIntegrityCheck(deep: false)
+                } label: {
+                    if model.sdoCheckingIntegrity {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("校验中…").font(.caption)
+                        }
+                    } else {
+                        Text("完整性校验（测试）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoCheckingIntegrity)
+                Text("  ")
+                Button {
                     model.sdoCheckUpdate()
                 } label: {
                     if model.sdoCheckingUpdate {

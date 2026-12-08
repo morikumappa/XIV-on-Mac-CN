@@ -49,6 +49,7 @@ final class LauncherModel: ObservableObject {
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
     @Published var sdoCheckingUpdate = false
+    @Published var sdoCheckingIntegrity = false
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -436,6 +437,45 @@ final class LauncherModel: ObservableObject {
             } catch {
                 CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public)）：\(error.localizedDescription, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.localizedDescription)
+            }
+        }
+    }
+
+    /// P5 修复工具第一步（§9.2）：V3 官方清单逐文件校验。fast=size 秒级；deep=全量 MD5（外置盘耗时）
+    func sdoIntegrityCheck(deep: Bool) {
+        guard !sdoCheckingIntegrity else { return }
+        sdoCheckingIntegrity = true
+        status = deep ? "正在全量校验游戏文件（MD5）…" : "正在快速校验游戏文件…"
+        Task {
+            defer { sdoCheckingIntegrity = false }
+            do {
+                let result = try await backgroundWork { try SdoBridge.integrityCheck(deep: deep) }
+                let problems = result.Problems ?? []
+                if result.State == "ok" {
+                    status = "游戏文件完整（\(result.Ok)/\(result.TotalListed)）"
+                    notice = AppNotice(
+                        "完整性校验通过",
+                        "清单文件 \(result.TotalListed) 个全部匹配，游戏文件健康。")
+                } else {
+                    let missing = problems.filter { $0.Kind == "missing" }.count
+                    let sizeBad = problems.filter { $0.Kind == "size-mismatch" }.count
+                    let md5Bad  = problems.filter { $0.Kind == "md5-mismatch" }.count
+                    let extra   = problems.filter { $0.Kind == "extra" }.count
+                    status = "发现 \(problems.count) 个文件异常"
+                    var detail = "清单 \(result.TotalListed) 个，正常 \(result.Ok) 个。\n"
+                    if missing > 0 { detail += "缺失 \(missing) 个\n" }
+                    if sizeBad > 0 { detail += "大小不符 \(sizeBad) 个\n" }
+                    if md5Bad > 0 { detail += "内容不符 \(md5Bad) 个\n" }
+                    if extra > 0 { detail += "清单外多出 \(extra) 个（可能正常）" }
+                    notice = AppNotice("发现文件异常", detail + "\n修复（按清单重下损坏文件）将在下一阶段接入。")
+                }
+            } catch let error as SdoError {
+                CNLog.sdo.error("integrityCheck 失败：\(error.message, privacy: .public)")
+                notice = AppNotice("完整性校验失败", error.message)
+                status = "校验失败"
+            } catch {
+                notice = AppNotice("完整性校验失败", error.localizedDescription)
+                status = "校验失败"
             }
         }
     }
