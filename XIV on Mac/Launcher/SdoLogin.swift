@@ -38,6 +38,42 @@ struct SdoLoginOutcome: Codable {
     let InputUserId: String
 }
 
+/// 扫码登录 Start：二维码 PNG（base64）+ 会话句柄
+struct SdoQrStart: Codable {
+    let QrPngBase64: String
+    let Handle: Int
+}
+
+/// 推送确认 Start：序列号（手机端核对用）+ 会话句柄
+struct SdoPushStart: Codable {
+    let SerialNum: String
+    let Handle: Int
+}
+
+/// Poll 统一返回：waiting（继续轮询）/ expired（二维码或推送超时，重新 Start）/ ok（登录字段）
+struct SdoPollOutcome: Codable {
+    let State: String
+    let SndaId: String?
+    let SessionId: String?
+    let QuickLoginSecret: String?
+    let Tgt: String?
+    let Guid: String?
+    let InputUserId: String?
+
+    var asLoginOutcome: SdoLoginOutcome? {
+        guard State == "ok" else { return nil }
+        return SdoLoginOutcome(
+            State: "Ok",
+            SndaId: SndaId ?? "", SessionId: SessionId ?? "",
+            QuickLoginSecret: QuickLoginSecret ?? "", Tgt: Tgt ?? "",
+            Guid: Guid ?? "", InputUserId: InputUserId ?? "")
+    }
+}
+
+struct SdoCancelOutcome: Codable {
+    let Ok: Bool
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -130,6 +166,50 @@ enum SdoBridge {
         } catch { logPayload(payload, ok: false); throw error }
     }
 
+    // MARK: 扫码 / 推送（Start/Poll/Cancel 三段式，会话句柄由后端托管）
+
+    static func qrLoginStart() throws -> SdoQrStart {
+        sdoLog.notice("qrLoginStart →")
+        let payload = read(trySdoQrLoginStart())
+        do { let r = try call(payload, as: SdoQrStart.self)
+            sdoLog.notice("qrLoginStart ok：handle=\(r.Handle) png=\(r.QrPngBase64.count) bytes(base64)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func qrLoginPoll(handle: Int) throws -> SdoPollOutcome {
+        let payload = read(trySdoQrLoginPoll(Int32(handle)))
+        do { let r = try call(payload, as: SdoPollOutcome.self)
+            sdoLog.notice("qrLoginPoll → State=\(r.State, privacy: .public)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func qrLoginCancel(handle: Int) {
+        _ = try? call(read(trySdoQrLoginCancel(Int32(handle))), as: SdoCancelOutcome.self)
+    }
+
+    static func pushLoginStart(account: String) throws -> SdoPushStart {
+        sdoLog.notice("pushLoginStart → account=\(account.prefix(3))…(len \(account.count))")
+        let payload = read(trySdoPushLoginStart(account))
+        do { let r = try call(payload, as: SdoPushStart.self)
+            sdoLog.notice("pushLoginStart ok：handle=\(r.Handle) serial=\(r.SerialNum, privacy: .public)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func pushLoginPoll(handle: Int) throws -> SdoPollOutcome {
+        let payload = read(trySdoPushLoginPoll(Int32(handle)))
+        do { let r = try call(payload, as: SdoPollOutcome.self)
+            sdoLog.notice("pushLoginPoll → State=\(r.State, privacy: .public)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func pushLoginCancel(handle: Int) {
+        _ = try? call(read(trySdoPushLoginCancel(Int32(handle))), as: SdoCancelOutcome.self)
+    }
+
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明
     private static func localized(_ raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -160,7 +240,10 @@ enum SdoCredentials {
 
     static func save(account: String, password: String) {
         keychain["account"] = account
-        keychain["password-\(account)"] = password
+        // 扫码/推送登录没有密码输入；静密锁账号的动态密码一次一换，空密码只记账号
+        if !password.isEmpty {
+            keychain["password-\(account)"] = password
+        }
     }
 
     static func saveSession(_ session: SdoLoginSession) {

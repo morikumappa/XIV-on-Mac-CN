@@ -13,7 +13,7 @@ import SwiftUI
 final class LauncherModel: ObservableObject {
     enum Phase { case preparing, ready, login, patching, repairing, playing }
     enum Sheet: String, Identifiable {
-        case installer, otp, rosetta, sdoLogin
+        case installer, otp, rosetta, sdoLogin, sdoQr, sdoPush
         var id: String { rawValue }
     }
 
@@ -402,6 +402,25 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    /// 三条登录路径（账密/扫码/推送）统一成功处理：凭据+会话进 Keychain、关 sheet、notice
+    func sdoSessionSuccess(_ outcome: SdoLoginOutcome, savedPassword: String = "") {
+        let account = outcome.InputUserId.isEmpty ? outcome.SndaId : outcome.InputUserId
+        SdoCredentials.save(account: account, password: savedPassword)
+        SdoCredentials.saveSession(
+            SdoLoginSession(
+                username: account, sndaId: outcome.SndaId, tgt: outcome.Tgt,
+                quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid))
+        status = "国服登录成功"
+        CNLog.sdo.notice("login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public)")
+        sheet = nil
+        notice = AppNotice(
+            "国服登录成功",
+            "账号：\(account)\n"
+                + "sndaId：\(outcome.SndaId.isEmpty ? "（空）" : outcome.SndaId)\n"
+                + "tgt：\(outcome.Tgt.isEmpty ? "（空）" : String(outcome.Tgt.prefix(16)) + "…")\n"
+                + "会话已存入 Keychain（cas.sdo.com）。游戏启动链路（P4）尚未接入。")
+    }
+
     /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
     /// 游戏启动链路（P4）尚未接入，本阶段只到"拿到 LoginResult"（§6 验收）。
     func sdoLogin(account: String, password: String, otp: String?) {
@@ -418,20 +437,7 @@ final class LauncherModel: ObservableObject {
                         account: trimmed, password: password,
                         otp: (otp?.isEmpty ?? true) ? nil : otp)
                 }
-                SdoCredentials.save(account: trimmed, password: password)
-                SdoCredentials.saveSession(
-                    SdoLoginSession(
-                        username: trimmed, sndaId: outcome.SndaId, tgt: outcome.Tgt,
-                        quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid))
-                status = "国服登录成功"
-                CNLog.sdo.notice("login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public)")
-                sheet = nil
-                notice = AppNotice(
-                    "国服登录成功",
-                    "账号：\(outcome.InputUserId)\n"
-                        + "sndaId：\(outcome.SndaId.isEmpty ? "（空）" : outcome.SndaId)\n"
-                        + "tgt：\(outcome.Tgt.isEmpty ? "（空）" : String(outcome.Tgt.prefix(16)) + "…")\n"
-                        + "会话已存入 Keychain（cas.sdo.com）。游戏启动链路（P4）尚未接入。")
+                sdoSessionSuccess(outcome, savedPassword: password)
             } catch let error as SdoError {
                 CNLog.sdo.error("login 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.message)

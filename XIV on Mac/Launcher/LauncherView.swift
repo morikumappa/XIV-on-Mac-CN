@@ -50,6 +50,8 @@ struct LauncherView: View {
                 OTPSetupView(username: model.username, save: model.saveOTP)
             case .rosetta: rosettaSheet
             case .sdoLogin: SdoLoginSheet(model: model)
+            case .sdoQr: SdoQrSheet(model: model)
+            case .sdoPush: SdoPushSheet(model: model)
             }
         }
         .fileImporter(

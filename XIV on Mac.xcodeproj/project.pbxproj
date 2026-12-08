@@ -54,6 +54,8 @@
 		502A18D827AA8C0D00144AB9 /* LoginCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502A18D727AA8C0D00144AB9 /* LoginCredentials.swift */; };
 		C0DE000000000000000000A1 /* SdoLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000A2 /* SdoLogin.swift */; };
 		C0DE000000000000000000A3 /* SdoLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000A4 /* SdoLoginSheet.swift */; };
+		C0DE000000000000000000B1 /* SdoQrSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000B2 /* SdoQrSheet.swift */; };
+		C0DE000000000000000000B3 /* SdoPushSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000000000000000000B4 /* SdoPushSheet.swift */; };
 		502A18E927AACEFE00144AB9 /* LauncherModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 502A18E827AACEFE00144AB9 /* LauncherModel.swift */; };
 		503B819628391054006197C1 /* XIVLauncher.NativeAOT.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 503B819428391054006197C1 /* XIVLauncher.NativeAOT.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		503B819C28394341006197C1 /* XIVLauncher.NativeAOT.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 503B819928394341006197C1 /* XIVLauncher.NativeAOT.dylib */; };
@@ -158,6 +160,8 @@
 		502A18D727AA8C0D00144AB9 /* LoginCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginCredentials.swift; sourceTree = "<group>"; };
 		C0DE000000000000000000A2 /* SdoLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdoLogin.swift; sourceTree = "<group>"; };
 		C0DE000000000000000000A4 /* SdoLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdoLoginSheet.swift; sourceTree = "<group>"; };
+		C0DE000000000000000000B2 /* SdoQrSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdoQrSheet.swift; sourceTree = "<group>"; };
+		C0DE000000000000000000B4 /* SdoPushSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdoPushSheet.swift; sourceTree = "<group>"; };
 		502A18E827AACEFE00144AB9 /* LauncherModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherModel.swift; sourceTree = "<group>"; };
 		503B819428391054006197C1 /* XIVLauncher.NativeAOT.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = XIVLauncher.NativeAOT.dylib; path = "XIV on Mac/XIVLauncher.NativeAOT/XIVLauncher.NativeAOT.dylib"; sourceTree = "<group>"; };
 		503B819928394341006197C1 /* XIVLauncher.NativeAOT.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = XIVLauncher.NativeAOT.dylib; sourceTree = "<group>"; };
@@ -420,6 +424,8 @@
 				502A18D727AA8C0D00144AB9 /* LoginCredentials.swift */,
 				C0DE000000000000000000A2 /* SdoLogin.swift */,
 				C0DE000000000000000000A4 /* SdoLoginSheet.swift */,
+				C0DE000000000000000000B2 /* SdoQrSheet.swift */,
+				C0DE000000000000000000B4 /* SdoPushSheet.swift */,
 				5077A32B27C12A9100D4F1B8 /* Settings.swift */,
 				507607A027B149F600DDF3E6 /* Frontier.swift */,
 				A10000000000000000000004 /* LauncherContent.swift */,
@@ -713,6 +719,8 @@
 				5049B9B0283BF89400463A2B /* LoginResult.swift in Sources */,
 				C0DE000000000000000000A1 /* SdoLogin.swift in Sources */,
 				C0DE000000000000000000A3 /* SdoLoginSheet.swift in Sources */,
+				C0DE000000000000000000B1 /* SdoQrSheet.swift in Sources */,
+				C0DE000000000000000000B3 /* SdoPushSheet.swift in Sources */,
 				507C600127CAA72000BA3CC2 /* PatchController.swift in Sources */,
 				A10000000000000000000001 /* PatchPipeline.swift in Sources */,
 				07AAF894283F3D08003C10FA /* PrefixMigrator.swift in Sources */,

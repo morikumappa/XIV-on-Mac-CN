@@ -81,6 +81,15 @@ struct SdoLoginSheet: View {
 
             Text("登录后会话（sndaId/tgt/sessionKey）存入 Keychain（cas.sdo.com）；游戏启动链路尚未接入（P4）。")
                 .font(.caption2).foregroundStyle(.tertiary)
+
+            HStack(spacing: 16) {
+                Spacer()
+                Button("二维码登录") { model.sheet = .sdoQr }
+                    .buttonStyle(.link).font(.caption)
+                Button("推送确认登录") { model.sheet = .sdoPush }
+                    .buttonStyle(.link).font(.caption)
+                Spacer()
+            }
         }
         .padding(24)
         .frame(width: 460)

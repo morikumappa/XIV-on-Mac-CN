@@ -15,6 +15,14 @@ const char *trySdoGetEndpoint(void);
 const char *trySdoLogin(const char *username, const char *password, const char *otp, bool repair);
 const char *trySdoOneClickLogin(const char *sessionKey, const char *sndaId, bool repair);
 
+/* CN 扫码/推送（有状态 Start/Poll/Cancel）：Poll 返回 State=waiting/expired/ok+登录字段 */
+const char *trySdoQrLoginStart(void);
+const char *trySdoQrLoginPoll(int handle);
+const char *trySdoQrLoginCancel(int handle);
+const char *trySdoPushLoginStart(const char *account);
+const char *trySdoPushLoginPoll(int handle);
+const char *trySdoPushLoginCancel(int handle);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);
