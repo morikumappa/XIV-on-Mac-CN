@@ -47,6 +47,7 @@ final class LauncherModel: ObservableObject {
     // CN：国服登录（§6）。端点自动解析（不做大区 UI，§6.2）
     @Published var sdoEndpoint: SdoEndpoint?
     @Published var sdoLoginRunning = false
+    @Published var sdoGameRunning = false
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -444,6 +445,39 @@ final class LauncherModel: ObservableObject {
             } catch {
                 CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public)）：\(error.localizedDescription, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.localizedDescription)
+            }
+        }
+    }
+
+    /// P4 启动游戏：用 Keychain 里的国服会话（sndaId/tgt/guid）走 TGT 实时换 ticket → wine 启动链
+    /// 只读 session-current 一条 Keychain 条目，避免多条目多次授权弹窗
+    func sdoStartGame() {
+        guard !sdoGameRunning else { return }
+        guard let session = SdoCredentials.currentSession() else {
+            CNLog.sdo.error("startGame 跳过：无已保存会话")
+            notice = AppNotice("无法启动游戏", "尚未登录国服或会话缺失，请先完成登录")
+            return
+        }
+        let outcome = SdoLoginOutcome(
+            State: "Ok", SndaId: session.sndaId, SessionId: "",
+            QuickLoginSecret: session.quickLoginSecret, Tgt: session.tgt,
+            Guid: session.guid, InputUserId: session.username)
+        sdoGameRunning = true
+        status = "正在启动游戏…"
+        Task {
+            defer { sdoGameRunning = false }
+            do {
+                let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
+                status = result.Pid > 0 ? "游戏运行中（PID \(result.Pid)）" : "游戏已启动"
+                notice = AppNotice("游戏已启动", "进程 PID：\(result.Pid)\n如游戏窗口未出现，请查看日志排查图形栈。")
+            } catch let error as SdoError {
+                CNLog.sdo.error("startGame 失败（SdoError）：\(error.message, privacy: .public)")
+                notice = AppNotice("启动失败", error.message)
+                status = "启动失败"
+            } catch {
+                CNLog.sdo.error("startGame 失败：\(error.localizedDescription, privacy: .public)")
+                notice = AppNotice("启动失败", error.localizedDescription)
+                status = "启动失败"
             }
         }
     }

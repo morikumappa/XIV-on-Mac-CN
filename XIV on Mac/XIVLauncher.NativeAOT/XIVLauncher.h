@@ -23,6 +23,9 @@ const char *trySdoPushLoginStart(const char *account);
 const char *trySdoPushLoginPoll(int handle);
 const char *trySdoPushLoginCancel(int handle);
 
+/* CN 启动游戏（P4）：入参为登录结果 JSON（需含 tgt/guid），TGT 实时换 ticket 后 wine 启动，返回 {"Pid":n} */
+const char *trySdoStartGame(const char *loginResult);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

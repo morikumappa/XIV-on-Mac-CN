@@ -286,6 +286,24 @@ struct LauncherView: View {
             .buttonStyle(.link)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.top, 4)
+            HStack(spacing: 0) {
+                Spacer()
+                Button {
+                    model.sdoStartGame()
+                } label: {
+                    if model.sdoGameRunning {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("正在启动…").font(.caption)
+                        }
+                    } else {
+                        Text("启动国服游戏（测试）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoGameRunning)
+            }
+            .padding(.top, 2)
         }
         .onAppear(perform: focusFirstEmptyField)
     }

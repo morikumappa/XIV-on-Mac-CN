@@ -74,6 +74,11 @@ struct SdoCancelOutcome: Codable {
     let Ok: Bool
 }
 
+/// 启动游戏返回：wine 侧游戏进程 PID
+struct SdoStartGameOutcome: Codable {
+    let Pid: Int
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -210,6 +215,18 @@ enum SdoBridge {
         _ = try? call(read(trySdoPushLoginCancel(Int32(handle))), as: SdoCancelOutcome.self)
     }
 
+    // MARK: 启动游戏（P4：TGT 实时换 ticket → 端点解析 → 明文参数 → wine 启动）
+
+    static func startGame(from outcome: SdoLoginOutcome) throws -> SdoStartGameOutcome {
+        sdoLog.notice("startGame → sndaId=\(outcome.SndaId.prefix(3))…(len \(outcome.SndaId.count))")
+        let json = String(data: try JSONEncoder().encode(outcome), encoding: .utf8) ?? "{}"
+        let payload = read(trySdoStartGame(json))
+        do { let r = try call(payload, as: SdoStartGameOutcome.self)
+            sdoLog.notice("startGame ok：pid=\(r.Pid)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明
     private static func localized(_ raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -248,7 +265,20 @@ enum SdoCredentials {
 
     static func saveSession(_ session: SdoLoginSession) {
         guard let data = try? JSONEncoder().encode(session) else { return }
-        keychain["session-\(session.username)"] = String(data: data, encoding: .utf8)
+        let json = String(data: data, encoding: .utf8)
+        // session-current 固定键：启动游戏只读这一条，Keychain 授权弹窗只弹一次
+        //（按用户名分键的条目保留用于多账号扩展，读取成本高）
+        keychain["session-current"] = json
+        keychain["session-\(session.username)"] = json
+    }
+
+    /// 启动游戏用的当前会话（单条 Keychain 条目，含 username/sndaId/tgt/guid）
+    static func currentSession() -> SdoLoginSession? {
+        guard let json = keychain["session-current"],
+            let data = json.data(using: .utf8),
+            let session = try? JSONDecoder().decode(SdoLoginSession.self, from: data)
+        else { return nil }
+        return session
     }
 
     static func session(username: String) -> SdoLoginSession? {
