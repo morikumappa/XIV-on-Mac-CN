@@ -68,7 +68,7 @@ class ScreenCapture: @unchecked Sendable {
             let trigger = UNTimeIntervalNotificationTrigger(
                 timeInterval: 1, repeats: false)
             let request = UNNotificationRequest(
-                identifier: "com.marzent.XIVOnMac.ScreenCapture",
+                identifier: "com.morikumappa.XIVonMacCN.ScreenCapture",
                 content: content,
                 trigger: trigger
             )

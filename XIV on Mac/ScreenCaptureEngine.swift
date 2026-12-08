@@ -7,9 +7,9 @@ class ScreenCaptureEngine: NSObject, @unchecked Sendable {
     public var avWriter: AVWriter?
     private var stream: SCStream?
     private let videoSampleBufferQueue = DispatchQueue(
-        label: "com.marzent.XIVOnMac.VideoCapture")
+        label: "com.morikumappa.XIVonMacCN.VideoCapture")
     private let audioSampleBufferQueue = DispatchQueue(
-        label: "com.marzent.XIVOnMac.AudioCapture")
+        label: "com.morikumappa.XIVonMacCN.AudioCapture")
     private var streamOutput: CaptureEngineStreamOutput? = nil
 
     /// - Tag: StartCapture
