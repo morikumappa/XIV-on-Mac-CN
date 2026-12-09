@@ -48,7 +48,6 @@ final class LauncherModel: ObservableObject {
     @Published var sdoEndpoint: SdoEndpoint?
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
-    @Published var sdoCheckingUpdate = false
     @Published var sdoCheckingIntegrity = false
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
@@ -476,44 +475,6 @@ final class LauncherModel: ObservableObject {
             } catch {
                 notice = AppNotice("完整性校验失败", error.localizedDescription)
                 status = "校验失败"
-            }
-        }
-    }
-
-    /// P5 版本检查（§9.1）：POST 国服 patch 端点，空 body=已最新；补丁安装（tryGameApplyPatch）尚未接入
-    func sdoCheckUpdate() {
-        guard !sdoCheckingUpdate else { return }
-        sdoCheckingUpdate = true
-        status = "正在检查游戏更新…"
-        Task {
-            defer { sdoCheckingUpdate = false }
-            do {
-                let result = try await backgroundWork { try SdoBridge.checkGameUpdate() }
-                switch result.State {
-                case "latest":
-                    status = "游戏已是最新（\(result.Version)）"
-                    notice = AppNotice("已是最新版本", "当前游戏版本：\(result.Version)")
-                case "needs-update":
-                    let count = result.Patches?.count ?? 0
-                    status = "有 \(count) 个更新待安装"
-                    notice = AppNotice(
-                        "发现游戏更新",
-                        "当前版本：\(result.Version)\n待安装补丁：\(count) 个\n补丁下载安装（P5 第二阶段）尚未接入，请稍后再试。")
-                case "needs-boot-update":
-                    status = "boot 需要修复"
-                    notice = AppNotice(
-                        "启动器文件校验失败",
-                        "boot 目录哈希与服务端不匹配（409）。\n可能游戏文件被改动，请通过官方启动器或重新安装修复后再试。")
-                default:
-                    status = "未知更新状态：\(result.State)"
-                }
-            } catch let error as SdoError {
-                CNLog.sdo.error("checkUpdate 失败：\(error.message, privacy: .public)")
-                notice = AppNotice("检查更新失败", error.message)
-                status = "检查更新失败"
-            } catch {
-                notice = AppNotice("检查更新失败", error.localizedDescription)
-                status = "检查更新失败"
             }
         }
     }

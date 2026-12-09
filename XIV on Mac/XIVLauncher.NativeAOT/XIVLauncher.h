@@ -26,10 +26,7 @@ const char *trySdoPushLoginCancel(int handle);
 /* CN 启动游戏（P4）：入参为登录结果 JSON（需含 tgt/guid），TGT 实时换 ticket 后 wine 启动，返回 {"Pid":n} */
 const char *trySdoStartGame(const char *loginResult);
 
-/* CN 版本检查（P5）：入参为游戏目录路径，返回 {"State":"latest|needs-update|needs-boot-update","Version":…,"UniqueId":…,"Patches":[…]} */
-const char *tryGameCheckUpdate(const char *gamePath);
-
-/* CN 完整性校验（P5 修复工具）：V3 官方清单逐文件比对，deep=false 只比 size，deep=true 全量 MD5。
+/* CN 完整性校验（V3 修复工具地基）：V3 官方清单逐文件比对，deep=false 只比 size，deep=true 全量 MD5。
    返回 {"State":"ok|damaged","TotalListed":…,"Checked":…,"Ok":…,"Problems":[{"Path":…,"Kind":"missing|size-mismatch|md5-mismatch|extra","ExpectedSize":…,"ActualSize":…}]} */
 const char *tryGameIntegrityCheck(const char *gamePath, bool deep);
 
