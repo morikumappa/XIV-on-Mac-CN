@@ -49,6 +49,8 @@ final class LauncherModel: ObservableObject {
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
     @Published var sdoCheckingIntegrity = false
+    @Published var sdoRepairing = false
+    @Published var sdoRepairProgressText: String?
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -475,6 +477,57 @@ final class LauncherModel: ObservableObject {
             } catch {
                 notice = AppNotice("完整性校验失败", error.localizedDescription)
                 status = "校验失败"
+            }
+        }
+    }
+
+    /// P5 修复工具（V3 按清单修复）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。
+    /// 耗时 = 待修文件总字节数 / CDN 速度；进度由 Timer 轮询 tryGameRepairProgress 更新到状态栏。
+    func sdoRepairGame() {
+        guard !sdoRepairing, !sdoCheckingIntegrity else { return }
+        sdoRepairing = true
+        status = "正在修复游戏文件…"
+        sdoRepairProgressText = nil
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self, self.sdoRepairing else { return }
+            DispatchQueue.main.async {
+                if let p = SdoBridge.repairProgress(), p.Total > 0 {
+                    let pct = Int(Double(p.Done) / Double(p.Total) * 100)
+                    self.sdoRepairProgressText = "\(pct)%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                    self.status = "正在修复游戏文件 \(self.sdoRepairProgressText ?? "")"
+                }
+            }
+        }
+        Task {
+            defer {
+                timer.invalidate()
+                sdoRepairing = false
+                sdoRepairProgressText = nil
+            }
+            do {
+                let result = try await backgroundWork { try SdoBridge.repairFiles() }
+                switch result.State {
+                case "ok":
+                    status = "修复完成（\(result.Repaired) 个文件）"
+                    notice = AppNotice(
+                        "修复完成",
+                        "已按官方清单重下并替换 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))）。\n建议再次运行「完整性校验」确认。")
+                case "partial":
+                    status = "部分修复（\(result.Repaired) 成功 / \(result.Failed) 失败）"
+                    notice = AppNotice(
+                        "部分文件修复失败",
+                        "\(result.Repaired) 个文件已修复，\(result.Failed) 个失败。\n失败文件清单见日志，可重试（修复是幂等的）。")
+                default:
+                    status = "修复失败"
+                    notice = AppNotice("修复失败", "所有文件下载或校验失败，详见日志。可稍后重试。")
+                }
+            } catch let error as SdoError {
+                CNLog.sdo.error("repair 失败：\(error.message, privacy: .public)")
+                notice = AppNotice("修复失败", error.message)
+                status = "修复失败"
+            } catch {
+                notice = AppNotice("修复失败", error.localizedDescription)
+                status = "修复失败"
             }
         }
     }

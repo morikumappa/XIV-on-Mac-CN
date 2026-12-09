@@ -30,6 +30,13 @@ const char *trySdoStartGame(const char *loginResult);
    返回 {"State":"ok|damaged","TotalListed":…,"Checked":…,"Ok":…,"Problems":[{"Path":…,"Kind":"missing|size-mismatch|md5-mismatch|extra","ExpectedSize":…,"ActualSize":…}]} */
 const char *tryGameIntegrityCheck(const char *gamePath, bool deep);
 
+/* CN 按清单修复（V3）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。阻塞式，进度用 tryGameRepairProgress 轮询。
+   返回 {"State":"ok|partial|failed","Repaired":n,"Failed":n,"TotalBytes":n,"Details":[{"Path":…,"Status":"replaced|failed","Size":n}]} */
+const char *tryGameRepairFiles(const char *gamePath);
+
+/* CN 修复进度轮询：{"Done":n,"Total":n}（字节） */
+const char *tryGameRepairProgress(void);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

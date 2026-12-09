@@ -95,6 +95,26 @@ struct SdoIntegrityOutcome: Codable {
     let Problems: [SdoIntegrityProblem]?
 }
 
+/// V3 按清单修复：Status = replaced/failed
+struct SdoRepairFile: Codable {
+    let Path: String
+    let Status: String
+    let Size: Int64
+}
+
+struct SdoRepairOutcome: Codable {
+    let State: String
+    let Repaired: Int
+    let Failed: Int
+    let TotalBytes: Int64
+    let Details: [SdoRepairFile]?
+}
+
+struct SdoRepairProgressOutcome: Codable {
+    let Done: Int64
+    let Total: Int64
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -252,6 +272,20 @@ enum SdoBridge {
             sdoLog.notice("integrityCheck → State=\(r.State, privacy: .public) ok=\(r.Ok)/\(r.TotalListed) problems=\(r.Problems?.count ?? 0)")
             return r
         } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func repairFiles() throws -> SdoRepairOutcome {
+        sdoLog.notice("repairFiles → path=\(Settings.gamePath.path)")
+        let payload = read(tryGameRepairFiles(Settings.gamePath.path))
+        do { let r = try call(payload, as: SdoRepairOutcome.self)
+            sdoLog.notice("repairFiles → State=\(r.State, privacy: .public) repaired=\(r.Repaired) failed=\(r.Failed) bytes=\(r.TotalBytes)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func repairProgress() -> SdoRepairProgressOutcome? {
+        let payload = read(tryGameRepairProgress())
+        return try? call(payload, as: SdoRepairProgressOutcome.self)
     }
 
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明

@@ -304,6 +304,21 @@ struct LauncherView: View {
                 .disabled(model.sdoCheckingIntegrity)
                 Text("  ")
                 Button {
+                    model.sdoRepairGame()
+                } label: {
+                    if model.sdoRepairing {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text(model.sdoRepairProgressText ?? "修复中…").font(.caption)
+                        }
+                    } else {
+                        Text("修复游戏文件（测试）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoRepairing)
+                Text("  ")
+                Button {
                     model.sdoStartGame()
                 } label: {
                     if model.sdoGameRunning {
