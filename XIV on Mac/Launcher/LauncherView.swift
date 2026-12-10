@@ -289,6 +289,36 @@ struct LauncherView: View {
             HStack(spacing: 0) {
                 Spacer()
                 Button {
+                    model.sdoV3CheckUpdate()
+                } label: {
+                    if model.sdoV3Checking {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("检查中…").font(.caption)
+                        }
+                    } else {
+                        Text("检查游戏更新（V3）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoV3Checking)
+                Text("  ")
+                Button {
+                    model.sdoV3Update()
+                } label: {
+                    if model.sdoV3Updating {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text(model.sdoV3ProgressText ?? "更新中…").font(.caption)
+                        }
+                    } else {
+                        Text("增量更新（V3）").font(.caption)
+                    }
+                }
+                .buttonStyle(.link)
+                .disabled(model.sdoV3Updating)
+                Text("  ")
+                Button {
                     model.sdoIntegrityCheck(deep: false)
                 } label: {
                     if model.sdoCheckingIntegrity {

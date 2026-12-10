@@ -37,6 +37,17 @@ const char *tryGameRepairFiles(const char *gamePath);
 /* CN 修复进度轮询：{"Done":n,"Total":n}（字节） */
 const char *tryGameRepairProgress(void);
 
+/* CN V3 版本检查（AtmoOmen 架构）：ver2.dat 版本图 → 更新计划或 up-to-date。
+   返回 {"State":"up-to-date|needs-update","CurrentVersion":…,"TargetVersion":…,"Packages":[{"Name":…,"From":…,"To":…,"VersionView":…}]} */
+const char *tryGameV3CheckUpdate(const char *gamePath);
+
+/* CN V3 增量更新执行：版本图计划 → 增量 zip 下载 → vcdiff 应用（需 AppSupport/XIV on Mac/lib/libxivlauncher_xdelta_shim.dylib）。
+   阻塞式；进度用 tryGameV3UpdateProgress 轮询。返回 {"State":"ok|up-to-date|shim-missing",…} */
+const char *tryGameV3Update(const char *gamePath);
+
+/* CN V3 增量更新进度轮询：{"Phase":…,"File":…,"Progress":n,"Total":n,"Speed":n} */
+const char *tryGameV3UpdateProgress(void);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

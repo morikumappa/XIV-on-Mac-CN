@@ -51,6 +51,9 @@ final class LauncherModel: ObservableObject {
     @Published var sdoCheckingIntegrity = false
     @Published var sdoRepairing = false
     @Published var sdoRepairProgressText: String?
+    @Published var sdoV3Checking = false
+    @Published var sdoV3Updating = false
+    @Published var sdoV3ProgressText: String?
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -528,6 +531,91 @@ final class LauncherModel: ObservableObject {
             } catch {
                 notice = AppNotice("修复失败", error.localizedDescription)
                 status = "修复失败"
+            }
+        }
+    }
+
+    /// P5 V3 增量更新（AtmoOmen 架构）：版本图检查 → 增量 zip 下载 → vcdiff 应用。
+    /// 阻塞式执行；进度 Timer 轮询 tryGameV3UpdateProgress。
+    func sdoV3CheckUpdate() {
+        guard !sdoV3Checking, !sdoV3Updating else { return }
+        sdoV3Checking = true
+        status = "正在检查游戏更新（V3）…"
+        Task {
+            defer { sdoV3Checking = false }
+            do {
+                let result = try await backgroundWork { try SdoBridge.v3CheckUpdate() }
+                switch result.State {
+                case "up-to-date":
+                    status = "游戏已是最新（\(result.CurrentVersion)）"
+                    notice = AppNotice("已是最新版本", "当前游戏版本：\(result.CurrentVersion)")
+                case "needs-update":
+                    let names = (result.Packages ?? []).map { "\($0.From) → \($0.To)" }.joined(separator: "\n")
+                    status = "有 \(result.Packages?.count ?? 0) 个增量包待安装"
+                    notice = AppNotice(
+                        "发现游戏更新",
+                        "当前版本：\(result.CurrentVersion)\n目标版本：\(result.TargetVersion)\n增量包：\n\(names)")
+                default:
+                    status = "未知更新状态：\(result.State)"
+                }
+            } catch let error as SdoError {
+                CNLog.sdo.error("v3CheckUpdate 失败：\(error.message, privacy: .public)")
+                notice = AppNotice("检查更新失败", error.message)
+                status = "检查更新失败"
+            } catch {
+                notice = AppNotice("检查更新失败", error.localizedDescription)
+                status = "检查更新失败"
+            }
+        }
+    }
+
+    func sdoV3Update() {
+        guard !sdoV3Updating, !sdoV3Checking else { return }
+        sdoV3Updating = true
+        status = "正在增量更新游戏…"
+        sdoV3ProgressText = nil
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self, self.sdoV3Updating else { return }
+            DispatchQueue.main.async {
+                if let p = SdoBridge.v3UpdateProgress(), p.Total > 0 {
+                    let pct = Int(Double(p.Progress) / Double(p.Total) * 100)
+                    let speedMB = Double(p.Speed) / 1024 / 1024
+                    self.sdoV3ProgressText = "\(pct)% \(Int(speedMB))MB/s \(p.File)"
+                    self.status = "正在增量更新 \(pct)%（\(p.Phase)）"
+                }
+            }
+        }
+        Task {
+            defer {
+                timer.invalidate()
+                sdoV3Updating = false
+                sdoV3ProgressText = nil
+            }
+            do {
+                let result = try await backgroundWork { try SdoBridge.v3Update() }
+                switch result.State {
+                case "ok":
+                    status = "增量更新完成（\(result.PackagesApplied) 个包）"
+                    notice = AppNotice(
+                        "更新完成",
+                        "V3 增量更新已应用 \(result.PackagesApplied) 个包。\n建议运行「完整性校验」确认。")
+                case "up-to-date":
+                    status = "游戏已是最新"
+                case "shim-missing":
+                    status = "缺少 vcdiff 组件"
+                    notice = AppNotice(
+                        "缺少 vcdiff 组件",
+                        "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac/lib/）。\n可改用「修复游戏文件」走全量重下。")
+                default:
+                    status = "更新失败：\(result.State)"
+                }
+            } catch let error as SdoError {
+                CNLog.sdo.error("v3Update 失败：\(error.message, privacy: .public)")
+                notice = AppNotice("增量更新失败", error.message)
+                status = "增量更新失败"
+            } catch {
+                notice = AppNotice("增量更新失败", error.localizedDescription)
+                status = "增量更新失败"
             }
         }
     }

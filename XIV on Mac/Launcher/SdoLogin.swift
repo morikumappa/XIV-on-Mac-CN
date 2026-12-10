@@ -115,6 +115,36 @@ struct SdoRepairProgressOutcome: Codable {
     let Total: Int64
 }
 
+/// V3 版本检查：State = up-to-date/needs-update
+struct SdoV3Package: Codable {
+    let Name: String
+    let From: String
+    let To: String
+    let VersionView: String
+}
+
+struct SdoV3PlanOutcome: Codable {
+    let State: String
+    let CurrentVersion: String
+    let TargetVersion: String
+    let Packages: [SdoV3Package]?
+}
+
+struct SdoV3UpdateOutcome: Codable {
+    let State: String
+    let PackagesApplied: Int
+    let PackagesFailed: Int
+    let TotalBytes: Int64
+}
+
+struct SdoV3ProgressOutcome: Codable {
+    let Phase: String
+    let File: String
+    let Progress: Int64
+    let Total: Int64
+    let Speed: Int64
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -286,6 +316,29 @@ enum SdoBridge {
     static func repairProgress() -> SdoRepairProgressOutcome? {
         let payload = read(tryGameRepairProgress())
         return try? call(payload, as: SdoRepairProgressOutcome.self)
+    }
+
+    static func v3CheckUpdate() throws -> SdoV3PlanOutcome {
+        sdoLog.notice("v3CheckUpdate → path=\(Settings.gamePath.path)")
+        let payload = read(tryGameV3CheckUpdate(Settings.gamePath.path))
+        do { let r = try call(payload, as: SdoV3PlanOutcome.self)
+            sdoLog.notice("v3CheckUpdate → State=\(r.State, privacy: .public) current=\(r.CurrentVersion, privacy: .public) target=\(r.TargetVersion, privacy: .public) packages=\(r.Packages?.count ?? 0)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func v3Update() throws -> SdoV3UpdateOutcome {
+        sdoLog.notice("v3Update → path=\(Settings.gamePath.path)")
+        let payload = read(tryGameV3Update(Settings.gamePath.path))
+        do { let r = try call(payload, as: SdoV3UpdateOutcome.self)
+            sdoLog.notice("v3Update → State=\(r.State, privacy: .public) applied=\(r.PackagesApplied)")
+            return r
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    static func v3UpdateProgress() -> SdoV3ProgressOutcome? {
+        let payload = read(tryGameV3UpdateProgress())
+        return try? call(payload, as: SdoV3ProgressOutcome.self)
     }
 
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明
