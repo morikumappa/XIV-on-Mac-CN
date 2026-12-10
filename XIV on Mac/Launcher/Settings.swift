@@ -308,9 +308,8 @@ public enum Settings {
     private static let metalFxSpatialFactorSettingsKey = "MetalFxSpatialFactor"
     static var metalFxSpatialFactor: Float {
         get {
-            // CN（铁律 2 / R19 实测定论）：默认 0，不用上游的 2.0（factor=2 拖窗崩溃率 ≈38%，factor=0 十轮 0 崩）
             Util.getSetting(
-                settingKey: metalFxSpatialFactorSettingsKey, defaultValue: 0.0)
+                settingKey: metalFxSpatialFactorSettingsKey, defaultValue: 2.0)
         }
         set {
             UserDefaults.standard.set(newValue, forKey: metalFxSpatialFactorSettingsKey)
