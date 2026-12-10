@@ -639,8 +639,8 @@ final class LauncherModel: ObservableObject {
             defer { sdoGameRunning = false }
             do {
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
+                // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
                 status = result.Pid > 0 ? "游戏运行中（PID \(result.Pid)）" : "游戏已启动"
-                notice = AppNotice("游戏已启动", "进程 PID：\(result.Pid)\n如游戏窗口未出现，请查看日志排查图形栈。")
             } catch let error as SdoError {
                 CNLog.sdo.error("startGame 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("启动失败", error.message)
