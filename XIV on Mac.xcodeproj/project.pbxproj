@@ -133,6 +133,7 @@
 		07B3507029A4717B0010C1F5 /* INIReadWrite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = INIReadWrite.swift; sourceTree = "<group>"; };
 		07B3507229A4829C0010C1F5 /* ffxivbenchmarklauncher-Default.ini */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "ffxivbenchmarklauncher-Default.ini"; sourceTree = "<group>"; };
 		07B529D627D97D2B005B78BF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F6C0DE0120261211AABB00C0DE0301 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		07B5C83629C7AFCC0092C5C6 /* SettingsCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCaptureView.swift; sourceTree = "<group>"; };
 		07BF3AF628063A8600794155 /* CfgCheckProbFixed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckProbFixed.tiff; sourceTree = "<group>"; };
 		07BF3AF82806507800794155 /* CfgCheckAdvFailed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckAdvFailed.tiff; sourceTree = "<group>"; };
@@ -553,6 +554,7 @@
 				ja,
 				fr,
 				de,
+				"zh-Hans",
 			);
 			mainGroup = 50511EB82770E085003A1E9F;
 			packageReferences = (
@@ -755,6 +757,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				07B529D627D97D2B005B78BF /* en */,
+				F6C0DE0120261211AABB00C0DE0301 /* zh-Hans */,
 				FC2A071A289A5E4300C25C34 /* ja */,
 				F46BBF19291C0494000C4672 /* fr */,
 				508C6791294324BC0046AA38 /* de */,
