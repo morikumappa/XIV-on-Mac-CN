@@ -22,9 +22,11 @@ enum Wine {
             FileManager.default.fileSystemRepresentation(
                 withPath: wineDllURL.path))
         addEnvironmentVariable("WINEMSYNC", msync ? "1" : "0")
+        // CN（§11.0.4e 处置①）：未显式开启 MetalFX 超分时强制 factor=0——
+        // UserDefaults 里可能残留旧值 2.0，仅靠默认值改 0 管不住已存键
         addEnvironmentVariable(
             "DXMT_CONFIG",
-            "d3d11.metalSpatialUpscaleFactor=\(Settings.metalFxSpatialFactor);d3d11.preferredMaxFrameRate=\(Settings.maxFramerate);"
+            "d3d11.metalSpatialUpscaleFactor=\(Settings.metalFxSpatialEnabled ? Settings.metalFxSpatialFactor : 0);d3d11.preferredMaxFrameRate=\(Settings.maxFramerate);"
         )
         addEnvironmentVariable("DXMT_ENABLE_NVEXT", "1")
         addEnvironmentVariable(
