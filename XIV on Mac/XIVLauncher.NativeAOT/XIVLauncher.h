@@ -23,8 +23,13 @@ const char *trySdoPushLoginStart(const char *account);
 const char *trySdoPushLoginPoll(int handle);
 const char *trySdoPushLoginCancel(int handle);
 
-/* CN 启动游戏（P4）：入参为登录结果 JSON（需含 tgt/guid），TGT 实时换 ticket 后 wine 启动，返回 {"Pid":n} */
+/* CN 启动游戏（P4）：入参为登录结果 JSON（需含 tgt/guid），TGT 实时换 ticket 后 wine 启动，返回 {"Pid":n}。
+   P3 卫月：设置开启卫月注入时（loadConfig 的 dalamudLoadMethod != ACLonly），改由 Dalamud.Injector.exe 在 prefix 内拉起游戏 */
 const char *trySdoStartGame(const char *loginResult);
+
+/* CN 卫月状态（P3）：返回 {"State":"Unknown|Running|Done|NoIntegrity","CurrentVersion":…,"TargetVersion":…,
+   "SupportedGameVer":…,"GameVer":…,"Compatible":bool}——当前已装版本/目标版本（aonyx）/兼容性 */
+const char *tryDalamudStatus(void);
 
 /* CN 完整性校验（V3 修复工具地基）：V3 官方清单逐文件比对，deep=false 只比 size，deep=true 全量 MD5。
    返回 {"State":"ok|damaged","TotalListed":…,"Checked":…,"Ok":…,"Problems":[{"Path":…,"Kind":"missing|size-mismatch|md5-mismatch|extra","ExpectedSize":…,"ActualSize":…}]} */

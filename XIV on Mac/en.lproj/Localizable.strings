@@ -211,6 +211,15 @@ Do not enable this on non-retina displays, unless for screenshot purposes.";
 "SETTINGS_PLUGINS_DALAMUD_FETCH_ERROR_GENERIC" = "Failed to fetch branches: %@";
 "SETTINGS_PLUGINS_DALAMUD_ENTER_BETA_KEY_TITLE" = "Enter Dalamud beta key";
 "SETTINGS_PLUGINS_DALAMUD_ENTER_BETA_KEY_INFO" = "Paste the key to reveal hidden branches.";
+/* CN（P3 §7.3-4）：卫月状态五项之三 + 更新；AGPL 来源注记（§7.3-5） */
+"SETTINGS_PLUGINS_DALAMUD_CURRENT_VERSION" = "Installed version";
+"SETTINGS_PLUGINS_DALAMUD_TARGET_VERSION" = "Latest version";
+"SETTINGS_PLUGINS_DALAMUD_COMPATIBILITY" = "Compatibility";
+"SETTINGS_PLUGINS_DALAMUD_COMPATIBLE" = "Compatible";
+"SETTINGS_PLUGINS_DALAMUD_INCOMPATIBLE" = "Game version mismatch";
+"SETTINGS_PLUGINS_DALAMUD_UPDATE" = "Update now";
+"SETTINGS_PLUGINS_DALAMUD_REFRESH_STATUS" = "Refresh";
+"SETTINGS_PLUGINS_DALAMUD_AGPL_BLURB" = "Dalamud for CN is provided by ottercorp (aonyx.ffxiv.wang), AGPL-3.0. Distributed at runtime only, not bundled.";
 
 // Advanced Settings tab items
 "SETTINGS_ADVANCED_BLURB" = "These settings are mainly for troubleshooting purposes and generally shouldn't need to be changed.";

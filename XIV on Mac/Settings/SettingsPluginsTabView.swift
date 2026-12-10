@@ -35,6 +35,50 @@ struct SettingsPluginsTabView: View {
                         Text("SETTINGS_PLUGINS_DALAMUD_DELAY_UNITS")
                     }
                 }
+                // CN（P3 §7.3-4）：当前版本 / 目标版本 / 兼容性 / 更新（不做插件市场）
+                if let status = viewModel.status {
+                    Divider()
+                    HStack {
+                        Text("SETTINGS_PLUGINS_DALAMUD_CURRENT_VERSION")
+                        Spacer()
+                        Text(
+                            status.CurrentVersion.isEmpty
+                                ? "—" : status.CurrentVersion
+                        ).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("SETTINGS_PLUGINS_DALAMUD_TARGET_VERSION")
+                        Spacer()
+                        Text(
+                            status.TargetVersion.isEmpty
+                                ? "—" : status.TargetVersion
+                        ).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("SETTINGS_PLUGINS_DALAMUD_COMPATIBILITY")
+                        Spacer()
+                        if status.Compatible {
+                            Label(
+                                "SETTINGS_PLUGINS_DALAMUD_COMPATIBLE",
+                                systemImage: "checkmark.circle.fill"
+                            ).foregroundStyle(.green)
+                        } else {
+                            Label(
+                                "SETTINGS_PLUGINS_DALAMUD_INCOMPATIBLE",
+                                systemImage: "exclamationmark.triangle.fill"
+                            ).foregroundStyle(.orange)
+                        }
+                    }
+                    HStack {
+                        Button("SETTINGS_PLUGINS_DALAMUD_UPDATE") {
+                            viewModel.triggerUpdate()
+                        }
+                        Spacer()
+                        Button("SETTINGS_PLUGINS_DALAMUD_REFRESH_STATUS") {
+                            viewModel.refreshStatus()
+                        }
+                    }
+                }
             }
             SettingsSection(
                 title: "SETTINGS_PLUGINS_DALAMUD_BRANCH_LABEL",
@@ -83,10 +127,16 @@ struct SettingsPluginsTabView: View {
                     betaKey = Settings.dalamudBetaKey
                     editingKey = true
                 }.disabled(viewModel.isFetching)
+                // CN（P3 §7.3-5 合规）：AGPL-3.0，仅运行时分发不打包，UI 注明来源
+                Text("SETTINGS_PLUGINS_DALAMUD_AGPL_BLURB").font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .textFieldStyle(.roundedBorder)
-        .onAppear { viewModel.refreshBranches() }
+        .onAppear {
+            viewModel.refreshBranches()
+            viewModel.refreshStatus()
+        }
         .sheet(isPresented: $editingKey) {
             VStack(alignment: .leading, spacing: 20) {
                 ToolHeader(
@@ -137,11 +187,37 @@ private struct DalamudBranch: Identifiable, Codable, Equatable {
 
     var id: String { track }
 
+    // CN（P3）：aonyx（ottercorp）的 Meta 返回 PascalCase 字段，与 kamori 的 camelCase 不同；
+    // IsApplicableForCurrentGameVer 在 aonyx 上不存在，保持 nil 视为可用
+    enum CodingKeys: String, CodingKey {
+        case displayName = "DisplayName"
+        case description = "Description"
+        case track = "Track"
+        case hidden = "Hidden"
+        case key = "Key"
+        case assemblyVersion = "AssemblyVersion"
+        case runtimeVersion = "RuntimeVersion"
+        case runtimeRequired = "RuntimeRequired"
+        case supportedGameVer = "SupportedGameVer"
+        case isApplicableForCurrentGameVer = "IsApplicableForCurrentGameVer"
+        case downloadUrl = "DownloadUrl"
+    }
+
     var displayNameWithAvailability: String {
         if isApplicableForCurrentGameVer ?? true { return displayName }
         return
             "\(displayName) \(NSLocalizedString("SETTINGS_PLUGINS_DALAMUD_UNAVAILABLE_SUFFIX", comment: ""))"
     }
+}
+
+/// CN（P3 §7.3-4）：卫月状态（当前版本/目标版本/兼容性），来自 tryDalamudStatus 导出
+struct DalamudStatus: Codable {
+    let State: String
+    let CurrentVersion: String
+    let TargetVersion: String
+    let SupportedGameVer: String
+    let GameVer: String
+    let Compatible: Bool
 }
 
 extension SettingsPluginsTabView {
@@ -159,6 +235,8 @@ extension SettingsPluginsTabView {
         }
 
         @Published fileprivate var branches: [DalamudBranch] = []
+
+        @Published fileprivate var status: DalamudStatus? = nil
 
         @Published var dalamudBetaKind: String = Settings.dalamudBetaKind {
             didSet {
@@ -203,7 +281,8 @@ extension SettingsPluginsTabView {
 
             guard
                 let url = URL(
-                    string: "https://kamori.goats.dev/Dalamud/Release/Meta"
+                    string:
+                        "https://aonyx.ffxiv.wang/Dalamud/Release/Meta"
                 )
             else {
                 await MainActor.run {
@@ -287,6 +366,30 @@ extension SettingsPluginsTabView {
             Settings.dalamudBetaKey = key.trimmingCharacters(
                 in: .whitespacesAndNewlines)
             refreshBranches()
+        }
+
+        /// CN（P3）：读取卫月状态（tryDalamudStatus 导出，返回 JSON 由调用方 free）
+        func refreshStatus() {
+            guard !Util.isPreview else { return }
+            Task {
+                guard let cString = tryDalamudStatus() else { return }
+                defer { free(UnsafeMutableRawPointer(mutating: cString)) }
+                guard
+                    let data = String(cString: cString).data(using: .utf8),
+                    let decoded = try? JSONDecoder().decode(
+                        DalamudStatus.self, from: data)
+                else { return }
+                await MainActor.run { self.status = decoded }
+            }
+        }
+
+        /// CN（P3）：手动触发卫月更新（updateDalamud 导出），随后延迟刷新状态
+        func triggerUpdate() {
+            updateDalamud(dalamudBetaKind, Settings.dalamudBetaKey)
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await MainActor.run { self.refreshStatus() }
+            }
         }
     }
 }
