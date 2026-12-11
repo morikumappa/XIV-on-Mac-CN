@@ -72,7 +72,19 @@ class Frontier {
     }
 
     static func fetchImage(url: URL) -> NSImage? {
-        guard let response = fetch(url: url), response.statusCode == 200,
+        // 国服图源（盛趣 CDN）不需要国际服 Origin/Referer，用轻量请求头
+        guard
+            let response = HTTPClient.fetch(
+                url: url,
+                headers: [
+                    "User-Agent": String(cString: getUserAgent()),
+                    "Accept-Encoding": "gzip, deflate",
+                    "Connection": "Keep-Alive",
+                ])
+        else {
+            return nil
+        }
+        guard response.statusCode == 200,
             let source = CGImageSourceCreateWithData(
                 response.body as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(
@@ -103,49 +115,177 @@ class Frontier {
     }
 
     static var gameMaintenance: Bool {
-        let url = URL(
-            string:
-                "https://frontier.ffxiv.com/worldStatus/gate_status.json?lang=\(Settings.language.code)&_=\(squareTime)"
-        )!
-        guard let response = fetch(url: url) else {
-            return true
-        }
-        guard response.statusCode == 200 else {
-            return true
-        }
-        let jsonDecoder = JSONDecoder()
-        do {
-            let gate = try jsonDecoder.decode(Gate.self, from: response.body)
-            return gate.status != 1
-        } catch {
-            return true
-        }
+        // 盛趣无公开的世界状态 API，默认非维护；维护由 SDO 登录错误提示兜底
+        return false
     }
 
     static var loginMaintenance: Bool {
-        let url = URL(
-            string:
-                "https://frontier.ffxiv.com/worldStatus/login_status.json?_=\(squareTime)"
-        )!
-        guard let response = fetch(url: url, global: true) else {
-            return true
-        }
-        guard response.statusCode == 200 else {
-            return true
-        }
-        let jsonDecoder = JSONDecoder()
-        do {
-            let login = try jsonDecoder.decode(Login.self, from: response.body)
-            return login.status != 1
-        } catch {
-            return true
-        }
+        // 同上：国服维护状态无公开 API，交给登录流程的错误分支
+        return false
     }
 
     typealias Info = FrontierHeadlines
 
-    static var lodestoneURL: URL {
-        Info.lodestoneURL(languageCode: Settings.language.code)
+    // MARK: - 国服资讯（盛趣）
+
+    // 公告类栏目（维护/官方公告）：CategoryCode 8324–8327；新闻/活动：5309–5313
+    private static let noticeCategoryCodes: Set<Int> = [8324, 8325, 8326, 8327]
+    private static let categoryLabels: [Int: String] = [
+        8324: "维护", 8325: "维护", 8326: "公告", 8327: "热修",
+        5309: "资讯", 5310: "活动", 5311: "联动", 5312: "客服", 5313: "资讯",
+    ]
+
+    private static let sdoNewsURL =
+        "https://cqnews.web.sdo.com/api/news/newsList?gameCode=ff&CategoryCode=8324,8325,8326,8327,5309,5310,5311,5312,5313&pageIndex=0&pageSize=30"
+    private static let sdoBannerURL =
+        "https://cqnews.web.sdo.com/api/news/newsList?gameCode=ff&CategoryCode=5203&pageIndex=0&pageSize=8"
+
+    private static var sdoHeaders: OrderedDictionary<String, String> {
+        [
+            "User-Agent": String(cString: getUserAgent()),
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip, deflate",
+            "Connection": "Keep-Alive",
+        ]
+    }
+
+    struct SdoNewsItem: Codable {
+        let id: String?
+        let title: String?
+        let summary: String?
+        let url: String?
+        let date: String?
+        let image: String?
+        let tag: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id = "Id"
+            case title = "Title"
+            case summary = "Summary"
+            case url = "OutLink"
+            case date = "PublishDate"
+            case image = "HomeImagePath"
+            case tag = "CategoryCode"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            title = try container.decodeIfPresent(String.self, forKey: .title)
+            summary = try container.decodeIfPresent(
+                String.self, forKey: .summary)
+            url = try container.decodeIfPresent(String.self, forKey: .url)
+            date = try container.decodeIfPresent(String.self, forKey: .date)
+            image = try container.decodeIfPresent(
+                String.self, forKey: .image)
+
+            // Id / CategoryCode 可能是 Int 或 String
+            if let idInt = try? container.decodeIfPresent(
+                Int.self, forKey: .id)
+            {
+                id = String(idInt)
+            } else {
+                id = try container.decodeIfPresent(String.self, forKey: .id)
+            }
+            if let tagInt = try? container.decodeIfPresent(
+                Int.self, forKey: .tag)
+            {
+                tag = String(tagInt)
+            } else {
+                tag = try container.decodeIfPresent(String.self, forKey: .tag)
+            }
+        }
+    }
+
+    private struct SdoNewsResponse: Codable {
+        let Data: [SdoNewsItem]?
+        let Code: String?
+        let Message: String?
+    }
+
+    private static func fetchSdoNews(_ urlString: String) -> [SdoNewsItem]? {
+        guard let url = URL(string: urlString),
+            let response = HTTPClient.fetch(
+                url: url, headers: sdoHeaders),
+            response.statusCode == 200
+        else {
+            Log.warning("[SDO News] 请求失败: \(urlString)")
+            return nil
+        }
+        do {
+            return try JSONDecoder().decode(SdoNewsResponse.self, from: response.body).Data
+        } catch {
+            let preview = String(data: response.body, encoding: .utf8)?.prefix(500) ?? "<non-utf8>"
+            Log.warning("[SDO News] JSON 解码失败: \(error.localizedDescription). Body: \(preview)")
+            return nil
+        }
+    }
+
+    private static func sdoNewsURL(for item: SdoNewsItem) -> String {
+        if let link = item.url, !link.isEmpty { return link }
+        if let id = item.id {
+            return "https://ff.web.sdo.com/web8/index.html#/newstab/newscont/\(id)"
+        }
+        return ""
+    }
+
+    /// 国服资讯主路径：盛趣新闻 API（新闻面板=资讯/活动，话题面板=公告）
+    static var info: Info? {
+        guard let sdoNews = fetchSdoNews(sdoNewsURL) else { return nil }
+        // 横幅里的条目从新闻列表中去重（旧项目同款逻辑）
+        let bannerItems = fetchSdoNews(sdoBannerURL) ?? []
+        let bannerTitles = Set(bannerItems.compactMap(\.title))
+        let bannerIds = Set(bannerItems.compactMap { $0.id.flatMap(Int.init) })
+
+        var newsItems: [Info.News] = []
+        var noticeItems: [Info.News] = []
+        for item in sdoNews where !bannerTitles.contains(item.title ?? "") {
+            if let idStr = item.id, let id = Int(idStr),
+                bannerIds.contains(id)
+            {
+                continue
+            }
+            let tag: String? =
+                item.tag.flatMap(Int.init).flatMap { categoryLabels[$0] }
+            let news = Info.News(
+                date: item.date ?? "",
+                title: item.title ?? "",
+                url: sdoNewsURL(for: item),
+                id: item.id ?? "",
+                tag: tag)
+            if let code = item.tag.flatMap(Int.init),
+                noticeCategoryCodes.contains(code)
+            {
+                noticeItems.append(news)
+            } else {
+                newsItems.append(news)
+            }
+        }
+        Log.information(
+            "[SDO News] 公告 \(noticeItems.count) 条，新闻 \(newsItems.count) 条"
+        )
+        return Info(news: newsItems, topics: noticeItems, pinned: [])
+    }
+
+    /// 国服横幅主路径：盛趣活动 Banner API（CategoryCode 5203）
+    static var banners: [BannerRoot.Banner]? {
+        guard let sdoBanners = fetchSdoNews(sdoBannerURL), !sdoBanners.isEmpty
+        else {
+            return nil
+        }
+        let mapped = sdoBanners.enumerated().compactMap {
+            (index, item) -> BannerRoot.Banner? in
+            guard let imageUrl = item.image, !imageUrl.isEmpty,
+                let link = item.url
+            else {
+                Log.verbose(
+                    "[SDO Banner] 跳过无图或无链接条目: \(item.title ?? "?")")
+                return nil
+            }
+            return BannerRoot.Banner(
+                lsbBanner: imageUrl, link: link,
+                orderPriority: Int32(sdoBanners.count - index), fixOrder: nil)
+        }
+        return mapped.isEmpty ? nil : mapped
     }
 
     struct BannerRoot: Codable {
@@ -160,6 +300,16 @@ class Frontier {
                 case link
                 case orderPriority = "order_priority"
                 case fixOrder = "fix_order"
+            }
+
+            init(
+                lsbBanner: String, link: String, orderPriority: Int32,
+                fixOrder: Int32?
+            ) {
+                self.lsbBanner = lsbBanner
+                self.link = link
+                self.orderPriority = orderPriority
+                self.fixOrder = fixOrder
             }
 
             init(from decoder: Decoder) throws {
@@ -185,7 +335,13 @@ class Frontier {
         let banner: [Banner]
     }
 
-    static var info: Info? {
+    static var lodestoneURL: URL {
+        // 国服对照：原 Lodestone 链接替换为国服官网
+        URL(string: "https://ffxiv.sdo.com")!
+    }
+
+    /// 国际服对照源（当前未使用；若启用国际服对照模式可切回）
+    static var internationalInfo: Info? {
         guard let response = fetch(url: headline), response.statusCode == 200
         else {
             return nil
@@ -199,7 +355,8 @@ class Frontier {
         }
     }
 
-    static var banners: [BannerRoot.Banner]? {
+    /// 国际服对照横幅源（当前未使用）
+    static var internationalBanners: [BannerRoot.Banner]? {
         guard let response = fetch(url: banner), response.statusCode == 200
         else {
             return nil

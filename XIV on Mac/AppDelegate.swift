@@ -203,10 +203,10 @@ struct LauncherCommands: Commands {
                 model.selectingGamePath = true
             }.keyboardShortcut("o", modifiers: [.command, .shift]).disabled(
                 model.isBusy)
-            Button("Repair Game Files") {
+            Button("修复游戏文件") {
                 openWindow(id: "launcher")
-                model.login(repair: true)
-            }.keyboardShortcut("r").disabled(!model.canLogin)
+                model.sdoRepairGame()
+            }.keyboardShortcut("r").disabled(model.sdoRepairing)
             Divider()
             Button("Run Benchmark") { openWindow(id: "benchmark") }
         }

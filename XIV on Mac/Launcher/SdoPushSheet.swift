@@ -2,12 +2,12 @@
 //  SdoPushSheet.swift
 //  XIV on Mac
 //
-//  CN：国服推送确认登录（§6.4，SlideLoginChannel）。输入账号 → 盛趣 App 弹出确认 → 序列号核对。
+//  CN：国服一键登录（§6.4，P8-B 内嵌主面板）。输入账号 → 盛趣 App 弹出确认 → 序列号核对。
 //
 
 import SwiftUI
 
-struct SdoPushSheet: View {
+struct SdoPushLoginView: View {
     @ObservedObject var model: LauncherModel
     @State private var account = ""
     @State private var serialNum: String?
@@ -18,40 +18,46 @@ struct SdoPushSheet: View {
     @State private var prefilled = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("国服推送登录").font(.headline)
-                    Text("盛趣通行证 App 弹窗确认，无需输入密码")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let endpoint = model.sdoEndpoint {
-                    Text("\(endpoint.AreaName) · \(endpoint.LobbyHost)")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-
+        VStack(alignment: .leading, spacing: 12) {
             if serialNum == nil {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("盛趣通行证账号").font(.caption).foregroundStyle(.secondary)
-                    TextField("盛趣通行证账号", text: $account)
-                        .textContentType(.username)
-                        .onSubmit { start() }
-                        .textFieldStyle(.plain).padding(11)
-                        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                    HStack(spacing: 8) {
+                        TextField("盛趣通行证账号", text: $account)
+                            .textContentType(.username)
+                            .textFieldStyle(.plain)
+                            .disabled(true)
+                        if model.sdoAccounts.count > 1 {
+                            Menu {
+                                ForEach(model.sdoAccounts, id: \.self) { name in
+                                    Button(name) { account = name }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .accessibilityLabel("选择已保存的账号")
+                        }
+                    }
+                    .padding(10)
+                    .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                 }
+
+                Spacer(minLength: 0)
+
+                Toggle("保存登录状态", isOn: $model.sdoKeepLogin)
+                    .toggleStyle(.checkbox).font(.caption)
 
                 Button {
                     start()
                 } label: {
                     HStack {
                         Spacer()
-                        if running {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text("发送推送确认").fontWeight(.semibold)
-                        }
+                        Text("一键登录").fontWeight(.semibold)
+                        Image(systemName: "arrow.right")
                         Spacer()
                     }.padding(.vertical, 8)
                 }
@@ -60,29 +66,33 @@ struct SdoPushSheet: View {
             } else {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.large)
-                    Text("请在手机上确认推送").font(.callout)
+                    Text("请在手机上确认登录").font(.callout)
                     Text("核对序列号：\(serialNum ?? "")")
                         .font(.title3).fontWeight(.semibold)
                         .textSelection(.enabled)
-                    Text("推送 30 秒内有效，超时后可重新发送")
+                    Text("确认请求 30 秒内有效，超时后可重新发送")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 8)
             }
 
             if let errorText {
                 Text(errorText).font(.caption).foregroundStyle(.red)
+            } else if running, serialNum == nil {
+                HStack {
+                    Spacer()
+                    ProgressView().controlSize(.small)
+                    Text("正在发送登录请求…").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
             }
-
-            Text("确认成功后会话（sndaId/tgt）存入 Keychain（cas.sdo.com）；游戏启动链路（P4）尚未接入。")
-                .font(.caption2).foregroundStyle(.tertiary)
         }
-        .padding(24)
-        .frame(width: 380)
+        .frame(height: SdoPanelMetrics.modeContentHeight, alignment: .top)
         .onAppear {
             guard !prefilled else { return }
             prefilled = true
-            account = SdoCredentials.loadSavedAccount()?.account ?? ""
+            account = model.sdoAccount
         }
         .onDisappear {
             pollTask?.cancel()
@@ -130,7 +140,7 @@ struct SdoPushSheet: View {
                 running = false
                 return
             case "expired":
-                errorText = "推送已超时，请重新发送"
+                errorText = "登录请求已超时，请重新发送"
                 serialNum = nil
                 running = false
                 return

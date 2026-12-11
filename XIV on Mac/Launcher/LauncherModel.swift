@@ -13,7 +13,7 @@ import SwiftUI
 final class LauncherModel: ObservableObject {
     enum Phase { case preparing, ready, login, patching, repairing, playing }
     enum Sheet: String, Identifiable {
-        case installer, otp, rosetta, sdoLogin, sdoQr, sdoPush
+        case installer, otp, rosetta
         var id: String { rawValue }
     }
 
@@ -44,16 +44,23 @@ final class LauncherModel: ObservableObject {
     @Published var newsUnavailable = false
     @Published var notice: AppNotice?
     @Published var sheet: Sheet?
-    // CN：国服登录（§6）。端点自动解析（不做大区 UI，§6.2）
+    // CN：国服登录（§6 + P8-B）。端点自动解析（不做大区 UI，§6.2）
     @Published var sdoEndpoint: SdoEndpoint?
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
     @Published var sdoCheckingIntegrity = false
     @Published var sdoRepairing = false
-    @Published var sdoRepairProgressText: String?
     @Published var sdoV3Checking = false
     @Published var sdoV3Updating = false
-    @Published var sdoV3ProgressText: String?
+    // P8-B：「保存登录状态」勾选；关闭时会话只留内存（本次可启动，重启后回未登录态）
+    @Published var sdoKeepLogin = true
+    @Published var sdoActiveSession: SdoLoginSession?
+    // P8-B：登录面板国服化——会话状态与账密表单
+    @Published var sdoSessionUsername: String?
+    @Published var sdoAccount = ""
+    @Published var sdoPassword = ""
+    @Published var sdoSwitchingAccount = false
+    @Published var sdoAccounts: [String] = []
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -112,11 +119,28 @@ final class LauncherModel: ObservableObject {
         fetchSdoEndpoint()
         status = String(localized: "Loading saved accounts…")
         let saved = try? await backgroundWork {
-            (Settings.credentials, LoginCredentials.accounts)
+            (Settings.credentials, LoginCredentials.accounts,
+             SdoCredentials.currentSession()?.username,
+             SdoCredentials.loadSavedAccount())
         }
         username = saved?.0?.username ?? ""
         password = saved?.0?.password ?? ""
         accounts = saved?.1 ?? []
+        sdoSessionUsername = saved?.2
+        sdoAccount = saved?.3?.account ?? ""
+        sdoPassword = ""
+        sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
+        // P8 演示收尾：清理 -demoMultiAccount 注入的假会话残留，尽量恢复真实会话
+        let restored = try? await backgroundWork { SdoCredentials.purgeDemoSessions() }
+        if let restored {
+            SdoCredentials.saveSession(restored)
+            sdoSessionUsername = restored.username
+            sdoAccount = restored.username
+        } else if SdoCredentials.currentSession() == nil {
+            sdoSessionUsername = nil
+            sdoAccount = ""
+        }
+        sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
         configureOTP()
         if Util.getXOMRuntimeEnvironment() == .appleSiliconNative
             && !Util.rosettaIsInstalled()
@@ -399,35 +423,125 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    /// 三条登录路径（账密/扫码/推送）统一成功处理：凭据+会话进 Keychain、关 sheet、notice
-    func sdoSessionSuccess(_ outcome: SdoLoginOutcome, savedPassword: String = "") {
-        let account = outcome.InputUserId.isEmpty ? outcome.SndaId : outcome.InputUserId
-        SdoCredentials.save(account: account, password: savedPassword)
-        SdoCredentials.saveSession(
-            SdoLoginSession(
-                username: account, sndaId: outcome.SndaId, tgt: outcome.Tgt,
-                quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid))
-        status = "国服登录成功"
-        CNLog.sdo.notice("login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public)")
-        sheet = nil
-        notice = AppNotice(
-            "国服登录成功",
-            "账号：\(account)\n"
-                + "sndaId：\(outcome.SndaId.isEmpty ? "（空）" : outcome.SndaId)\n"
-                + "tgt：\(outcome.Tgt.isEmpty ? "（空）" : String(outcome.Tgt.prefix(16)) + "…")\n"
-                + "会话已存入 Keychain（cas.sdo.com）。游戏启动链路（P4）尚未接入。")
+    /// CN：卫月中文字体资产自愈。dalamudAssets/local/ 存放 MissingFontTips/NotoSansScMedium
+    /// （国服汉化字体，P3），曾被 AssetManager.CleanUpOld 误清（已在 C# 侧豁免 local），
+    /// 这里在启动游戏前兜底：缺失就从 bundle 内置副本（CNAssets）或版本资产目录补回
+    static func healDalamudFontAssets() {
+        let fm = FileManager.default
+        guard
+            let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return }
+        let assetsDir = support.appendingPathComponent(
+            "XIV on Mac/dalamudAssets", isDirectory: true)
+        let localDir = assetsDir.appendingPathComponent("local", isDirectory: true)
+        do {
+            try fm.createDirectory(at: localDir, withIntermediateDirectories: true)
+        } catch {
+            CNLog.sdo.error("dalamudAssets/local 创建失败：\(error.localizedDescription, privacy: .public)")
+            return
+        }
+        var sources: [URL] = []
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent(
+            "CNAssets", isDirectory: true),
+            fm.fileExists(atPath: bundled.path)
+        {
+            sources.append(bundled)
+        }
+        // 版本资产目录（如 452）里通常有完好副本，作兜底源
+        if let entries = try? fm.contentsOfDirectory(atPath: assetsDir.path) {
+            sources += entries
+                .filter { $0 != "local" && $0 != "dev" }
+                .map { assetsDir.appendingPathComponent($0, isDirectory: true) }
+        }
+        for name in ["MissingFontTips", "NotoSansScMedium"] {
+            let dst = localDir.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: dst.path) else { continue }
+            for src in sources
+            where fm.fileExists(atPath: src.appendingPathComponent(name).path) {
+                do {
+                    try fm.copyItem(at: src.appendingPathComponent(name), to: dst)
+                    CNLog.sdo.notice("dalamudAssets/local 缺失已自愈：\(name, privacy: .public)")
+                } catch {
+                    CNLog.sdo.error(
+                        "字体资产自愈失败 \(name, privacy: .public)：\(error.localizedDescription, privacy: .public)")
+                }
+                break
+            }
+        }
     }
 
+    /// 三条登录路径（账密/扫码/一键登录）统一成功处理：凭据+会话进 Keychain、关 sheet、notice
+    /// 「保存登录状态」关闭时只留内存会话（本次可启动游戏，重启后回未登录态）
+    func sdoSessionSuccess(_ outcome: SdoLoginOutcome, savedPassword: String = "") {
+        let account = outcome.InputUserId.isEmpty ? outcome.SndaId : outcome.InputUserId
+        let session = SdoLoginSession(
+            username: account, sndaId: outcome.SndaId, tgt: outcome.Tgt,
+            quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid)
+        if sdoKeepLogin {
+            SdoCredentials.save(account: account, password: savedPassword)
+            SdoCredentials.saveSession(session)
+        } else {
+            sdoActiveSession = session
+        }
+        status = "国服登录成功"
+        CNLog.sdo.notice(
+            "login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public) keepLogin=\(self.sdoKeepLogin)")
+        sheet = nil
+        sdoSessionUsername = account
+        sdoAccount = account
+        sdoSwitchingAccount = false
+        phase = .ready
+        if sdoKeepLogin {
+            Task {
+                try? await backgroundWork { SdoCredentials.recordAccount(account) }
+                sdoAccounts = SdoCredentials.knownAccounts()
+            }
+        }
+        // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）
+        sdoStartGame()
+    }
+
+    /// P8-B：激活另一已登录账号（把该账号会话写回 session-current）
+    func sdoActivateAccount(_ username: String) {
+        Task {
+            let session = try? await backgroundWork {
+                SdoCredentials.activateSession(username: username)
+            }
+            guard session != nil else { return }
+            sdoSessionUsername = session!.username
+            sdoAccount = session!.username
+            status = "已切换账号：\(session!.username)"
+        }
+    }
+
+    /// P8-B：登录面板「登录」主按钮的可用性
+    var sdoCanLoginFromPanel: Bool {
+        !sdoLoginRunning
+            && !sdoAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !sdoPassword.isEmpty
+    }
+
+    /// P8-B：登录面板「登录」主按钮动作（国服账密，无独立 OTP 栏，动态因子按需弹出）
+    func sdoLoginFromPanel() {
+        sdoLogin(account: sdoAccount, password: sdoPassword, otp: nil)
+    }
+
+    /// P8-B：「填充已保存密码」——密码不自动预填（避免静密锁账号存下一次一换的动态密码），
+    /// 由用户点击时从钥匙串按需读入
     /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
-    /// 游戏启动链路（P4）尚未接入，本阶段只到"拿到 LoginResult"（§6 验收）。
+    /// 登录期间 phase = .login（与 xom 国际服主按钮一致：面板出转圈，成功/失败回 ready）
     func sdoLogin(account: String, password: String, otp: String?) {
         guard !sdoLoginRunning else { return }
         let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !password.isEmpty else { return }
         sdoLoginRunning = true
+        phase = .login
         status = "正在登录盛趣通行证…"
         Task {
-            defer { sdoLoginRunning = false }
+            defer {
+                sdoLoginRunning = false
+                if phase == .login { phase = .ready }
+            }
             do {
                 let outcome = try await backgroundWork {
                     try SdoBridge.login(
@@ -438,74 +552,43 @@ final class LauncherModel: ObservableObject {
             } catch let error as SdoError {
                 CNLog.sdo.error("login 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.message)
+                status = "国服登录失败"
             } catch {
-                CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public)）：\(error.localizedDescription, privacy: .public)")
+                CNLog.sdo.error("login 失败（\(String(describing: type(of: error)), privacy: .public))：\(error.localizedDescription, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.localizedDescription)
-            }
-        }
-    }
-
-    /// P5 修复工具第一步（§9.2）：V3 官方清单逐文件校验。fast=size 秒级；deep=全量 MD5（外置盘耗时）
-    func sdoIntegrityCheck(deep: Bool) {
-        guard !sdoCheckingIntegrity else { return }
-        sdoCheckingIntegrity = true
-        status = deep ? "正在全量校验游戏文件（MD5）…" : "正在快速校验游戏文件…"
-        Task {
-            defer { sdoCheckingIntegrity = false }
-            do {
-                let result = try await backgroundWork { try SdoBridge.integrityCheck(deep: deep) }
-                let problems = result.Problems ?? []
-                if result.State == "ok" {
-                    status = "游戏文件完整（\(result.Ok)/\(result.TotalListed)）"
-                    notice = AppNotice(
-                        "完整性校验通过",
-                        "清单文件 \(result.TotalListed) 个全部匹配，游戏文件健康。")
-                } else {
-                    let missing = problems.filter { $0.Kind == "missing" }.count
-                    let sizeBad = problems.filter { $0.Kind == "size-mismatch" }.count
-                    let md5Bad  = problems.filter { $0.Kind == "md5-mismatch" }.count
-                    let extra   = problems.filter { $0.Kind == "extra" }.count
-                    status = "发现 \(problems.count) 个文件异常"
-                    var detail = "清单 \(result.TotalListed) 个，正常 \(result.Ok) 个。\n"
-                    if missing > 0 { detail += "缺失 \(missing) 个\n" }
-                    if sizeBad > 0 { detail += "大小不符 \(sizeBad) 个\n" }
-                    if md5Bad > 0 { detail += "内容不符 \(md5Bad) 个\n" }
-                    if extra > 0 { detail += "清单外多出 \(extra) 个（可能正常）" }
-                    notice = AppNotice("发现文件异常", detail + "\n修复（按清单重下损坏文件）将在下一阶段接入。")
-                }
-            } catch let error as SdoError {
-                CNLog.sdo.error("integrityCheck 失败：\(error.message, privacy: .public)")
-                notice = AppNotice("完整性校验失败", error.message)
-                status = "校验失败"
-            } catch {
-                notice = AppNotice("完整性校验失败", error.localizedDescription)
-                status = "校验失败"
+                status = "国服登录失败"
             }
         }
     }
 
     /// P5 修复工具（V3 按清单修复）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。
-    /// 耗时 = 待修文件总字节数 / CDN 速度；进度由 Timer 轮询 tryGameRepairProgress 更新到状态栏。
+    /// 触发位置与 xom 原版一致：菜单栏「修复游戏文件」（校验+重下一体，原版无独立完整性校验入口）。
+    /// 修复期间 phase = .repairing，进度轮询（250ms，同上游模式）灌入原版 RepairProgressView。
     func sdoRepairGame() {
         guard !sdoRepairing, !sdoCheckingIntegrity else { return }
         sdoRepairing = true
+        phase = .repairing
         status = "正在修复游戏文件…"
-        sdoRepairProgressText = nil
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            guard let self, self.sdoRepairing else { return }
-            DispatchQueue.main.async {
+        let polling = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { break }
                 if let p = SdoBridge.repairProgress(), p.Total > 0 {
-                    let pct = Int(Double(p.Done) / Double(p.Total) * 100)
-                    self.sdoRepairProgressText = "\(pct)%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
-                    self.status = "正在修复游戏文件 \(self.sdoRepairProgressText ?? "")"
+                    let fraction = min(1, max(0, Double(p.Done) / Double(p.Total)))
+                    let text =
+                        "正在修复游戏文件 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                    await MainActor.run {
+                        self.repairer.cnSet(status: text, file: "", progress: fraction)
+                        self.status = text
+                    }
                 }
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch { break }
             }
         }
         Task {
             defer {
-                timer.invalidate()
+                polling.cancel()
                 sdoRepairing = false
-                sdoRepairProgressText = nil
+                phase = .ready
             }
             do {
                 let result = try await backgroundWork { try SdoBridge.repairFiles() }
@@ -514,7 +597,7 @@ final class LauncherModel: ObservableObject {
                     status = "修复完成（\(result.Repaired) 个文件）"
                     notice = AppNotice(
                         "修复完成",
-                        "已按官方清单重下并替换 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))）。\n建议再次运行「完整性校验」确认。")
+                        "已按官方清单重下并替换 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))）。")
                 case "partial":
                     status = "部分修复（\(result.Repaired) 成功 / \(result.Failed) 失败）"
                     notice = AppNotice(
@@ -569,62 +652,87 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    func sdoV3Update() {
-        guard !sdoV3Updating, !sdoV3Checking else { return }
+    /// V3 增量更新核心（阻塞式）：返回结果状态（ok / up-to-date / shim-missing / 其他 / error）。
+    /// 错误内部消化为 notice + "error"，供启动链判断是否继续启动。
+    /// 进度轮询（250ms，同上游 RepairController 模式）灌入原版 PatchProgressView。
+    private func sdoV3UpdateRun() async -> String {
         sdoV3Updating = true
-        status = "正在增量更新游戏…"
-        sdoV3ProgressText = nil
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            guard let self, self.sdoV3Updating else { return }
-            DispatchQueue.main.async {
+        status = "正在更新游戏…"
+        let polling = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { break }
                 if let p = SdoBridge.v3UpdateProgress(), p.Total > 0 {
-                    let pct = Int(Double(p.Progress) / Double(p.Total) * 100)
-                    let speedMB = Double(p.Speed) / 1024 / 1024
-                    self.sdoV3ProgressText = "\(pct)% \(Int(speedMB))MB/s \(p.File)"
-                    self.status = "正在增量更新 \(pct)%（\(p.Phase)）"
+                    if p.IsByteProgress ?? true {
+                        // 下载阶段：字节进度驱动 Downloading 区（速度为后端窗口瞬时速度）
+                        let fraction = min(1, max(0, Double(p.Progress) / Double(p.Total)))
+                        let transfer =
+                            "\(ByteCountFormatter.string(fromByteCount: p.Progress, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file)) · \(ByteCountFormatter.string(fromByteCount: p.Speed, countStyle: .file))/s"
+                        await MainActor.run {
+                            self.patcher.cnSet(
+                                file: p.File, fraction: fraction, transfer: transfer,
+                                installName: "")
+                            self.status = "\(p.Phase) \(Int(fraction * 100))%"
+                        }
+                    } else {
+                        // 应用阶段：差分文件数驱动 Installing 区，下载区保留完成态
+                        let applied = min(Int(p.Progress), Int(p.Total))
+                        await MainActor.run {
+                            self.patcher.cnApply(
+                                applied: applied, total: Int(p.Total), file: p.File)
+                            self.status = "正在安装更新文件 \(applied) / \(Int(p.Total))"
+                        }
+                    }
                 }
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch { break }
             }
         }
-        Task {
-            defer {
-                timer.invalidate()
-                sdoV3Updating = false
-                sdoV3ProgressText = nil
+        defer {
+            polling.cancel()
+            sdoV3Updating = false
+        }
+        do {
+            let result = try await backgroundWork { try SdoBridge.v3Update() }
+            switch result.State {
+            case "ok":
+                await MainActor.run { patcher.cnFinish() }
+                status = "增量更新完成（\(result.PackagesApplied) 个包）"
+                notice = AppNotice(
+                    "更新完成",
+                    "V3 增量更新已应用 \(result.PackagesApplied) 个包。")
+            case "up-to-date":
+                status = "游戏已是最新"
+            case "shim-missing":
+                status = "缺少 vcdiff 组件"
+                notice = AppNotice(
+                    "缺少 vcdiff 组件",
+                    "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac/lib/）。\n可改用菜单栏「修复游戏文件」走全量重下。")
+            default:
+                status = "更新失败：\(result.State)"
             }
-            do {
-                let result = try await backgroundWork { try SdoBridge.v3Update() }
-                switch result.State {
-                case "ok":
-                    status = "增量更新完成（\(result.PackagesApplied) 个包）"
-                    notice = AppNotice(
-                        "更新完成",
-                        "V3 增量更新已应用 \(result.PackagesApplied) 个包。\n建议运行「完整性校验」确认。")
-                case "up-to-date":
-                    status = "游戏已是最新"
-                case "shim-missing":
-                    status = "缺少 vcdiff 组件"
-                    notice = AppNotice(
-                        "缺少 vcdiff 组件",
-                        "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac/lib/）。\n可改用「修复游戏文件」走全量重下。")
-                default:
-                    status = "更新失败：\(result.State)"
-                }
-            } catch let error as SdoError {
-                CNLog.sdo.error("v3Update 失败：\(error.message, privacy: .public)")
-                notice = AppNotice("增量更新失败", error.message)
-                status = "增量更新失败"
-            } catch {
-                notice = AppNotice("增量更新失败", error.localizedDescription)
-                status = "增量更新失败"
-            }
+            return result.State
+        } catch let error as SdoError {
+            CNLog.sdo.error("v3Update 失败：\(error.message, privacy: .public)")
+            notice = AppNotice("增量更新失败", error.message)
+            status = "增量更新失败"
+            return "error"
+        } catch {
+            notice = AppNotice("增量更新失败", error.localizedDescription)
+            status = "增量更新失败"
+            return "error"
         }
     }
 
     /// P4 启动游戏：用 Keychain 里的国服会话（sndaId/tgt/guid）走 TGT 实时换 ticket → wine 启动链
     /// 只读 session-current 一条 Keychain 条目，避免多条目多次授权弹窗
+    /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
+    /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
     func sdoStartGame() {
-        guard !sdoGameRunning else { return }
-        guard let session = SdoCredentials.currentSession() else {
+        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, phase != .playing
+        else { return }
+        // 钥匙串会话优先；「保存登录状态」关闭时回落到内存会话
+        guard
+            let session = SdoCredentials.currentSession() ?? sdoActiveSession
+        else {
             CNLog.sdo.error("startGame 跳过：无已保存会话")
             notice = AppNotice("无法启动游戏", "尚未登录国服或会话缺失，请先完成登录")
             return
@@ -634,13 +742,42 @@ final class LauncherModel: ObservableObject {
             QuickLoginSecret: session.quickLoginSecret, Tgt: session.tgt,
             Guid: session.guid, InputUserId: session.username)
         sdoGameRunning = true
-        status = "正在启动游戏…"
+        phase = .login
+        status = "正在检查游戏更新…"
+        var launched = false
         Task {
-            defer { sdoGameRunning = false }
+            defer {
+                sdoGameRunning = false
+                // 启动成功后保持 .playing（手柄图标），由 sdoMonitor 在游戏退出后回 .ready
+                if !launched { phase = .ready }
+            }
             do {
+                // 注入卫月前兜底恢复中文字体资产（CleanUpOld 已在 C# 侧豁免 local，双保险）
+                Self.healDalamudFontAssets()
+                let check = try await backgroundWork { try SdoBridge.v3CheckUpdate() }
+                if check.State == "needs-update" {
+                    // 有增量 → 原版 patching 视图（PatchProgressView），装完才启动
+                    await MainActor.run {
+                        patcher.cnBegin(packageCount: check.Packages?.count ?? 0)
+                    }
+                    phase = .patching
+                    let state = await sdoV3UpdateRun()
+                    guard state == "ok" || state == "up-to-date" else { return }
+                }
+                phase = .login
+                status = "正在启动游戏…"
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
-                status = result.Pid > 0 ? "游戏运行中（PID \(result.Pid)）" : "游戏已启动"
+                guard result.Pid > 0 else {
+                    status = "游戏已启动"
+                    return
+                }
+                // 与上游对齐：进入 playing 态（标题行手柄图标），并监听游戏进程退出
+                launched = true
+                status = "游戏运行中"
+                phase = .playing
+                runningGames += 1
+                Task { await sdoMonitor(pid: Int32(clamping: result.Pid)) }
             } catch let error as SdoError {
                 CNLog.sdo.error("startGame 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("启动失败", error.message)
@@ -650,6 +787,19 @@ final class LauncherModel: ObservableObject {
                 notice = AppNotice("启动失败", error.localizedDescription)
                 status = "启动失败"
             }
+        }
+    }
+
+    /// CN：按 PID 轮询游戏进程存活，退出后回 idle（对应上游 monitor(process)）
+    /// 注意铁律①：wine 主进程存活不代表游戏活着，这里只负责收状态，不判崩溃
+    private func sdoMonitor(pid: Int32) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if kill(pid, 0) != 0 { break }
+        }
+        await MainActor.run {
+            runningGames = max(0, runningGames - 1)
+            if !isBusy { restoreIdle() }
         }
     }
 

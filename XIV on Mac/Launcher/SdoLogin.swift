@@ -143,6 +143,8 @@ struct SdoV3ProgressOutcome: Codable {
     let Progress: Int64
     let Total: Int64
     let Speed: Int64
+    /// true = Progress/Total 为字节数（下载阶段）；false = 包数/差分文件数（应用阶段，Speed 无效）
+    let IsByteProgress: Bool?
 }
 
 struct SdoError: LocalizedError {
@@ -400,6 +402,66 @@ enum SdoCredentials {
             let data = json.data(using: .utf8),
             let session = try? JSONDecoder().decode(SdoLoginSession.self, from: data)
         else { return nil }
+        return session
+    }
+
+    /// P8-B「切换账号」：删除当前会话（按用户名分键的历史条目保留，用于多账号扩展）
+    static func deleteCurrentSession() {
+        keychain["session-current"] = nil
+    }
+
+    /// 删除指定账号的会话分键条目
+    static func deleteSession(username: String) {
+        keychain["session-\(username)"] = nil
+    }
+
+    /// P8 演示残留清理：移除 -demoMultiAccount 注入的假会话（sndaId 带 demo- 前缀），
+    /// 涉及 session-current、分键条目、sdoKnownAccounts 三处。
+    /// 返回可用于恢复 session-current 的真实会话（仅当 current 被假数据覆盖时才非 nil）。
+    static func purgeDemoSessions() -> SdoLoginSession? {
+        let known = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
+        // session-current 是假数据时，找出首个真实会话用于恢复
+        var restored: SdoLoginSession?
+        if let current = currentSession(), current.sndaId.hasPrefix("demo-") {
+            restored = known.compactMap { session(username: $0) }
+                .first { !$0.sndaId.hasPrefix("demo-") }
+            deleteCurrentSession()
+        }
+        let demoNames = known.filter {
+            session(username: $0)?.sndaId.hasPrefix("demo-") == true
+        }
+        for name in demoNames { deleteSession(username: name) }
+        if !demoNames.isEmpty {
+            UserDefaults.standard.set(
+                known.filter { !demoNames.contains($0) }, forKey: "sdoKnownAccounts")
+        }
+        if restored != nil || !demoNames.isEmpty {
+            sdoLog.notice(
+                "purgeDemoSessions：清理演示会话残留（\(demoNames.count) 个分键），恢复=\(restored?.username ?? "无", privacy: .public)")
+        }
+        return restored
+    }
+
+    // MARK: - 多账号（P8-B）
+
+    /// 已登录过且本地仍有会话的账号列表（UserDefaults 记名，Keychain 存会话）
+    static func knownAccounts() -> [String] {
+        (UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? [])
+            .filter { session(username: $0) != nil }
+    }
+
+    static func recordAccount(_ account: String) {
+        var list = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
+        if !list.contains(account) {
+            list.append(account)
+            UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
+        }
+    }
+
+    /// 切换激活账号：把该账号的会话写回 session-current
+    static func activateSession(username: String) -> SdoLoginSession? {
+        guard let session = session(username: username) else { return nil }
+        saveSession(session)
         return session
     }
 }

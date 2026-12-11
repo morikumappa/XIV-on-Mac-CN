@@ -51,6 +51,13 @@ final class RepairController: ObservableObject {
     @Published private(set) var file = ""
     @Published private(set) var progress = 0.0
 
+    // MARK: CN（P8）：修复进度灌入原版 repairing 视图——UI 与上游完全一致，数据源 SdoBridge.repairProgress
+    func cnSet(status: String, file: String, progress: Double) {
+        self.status = status
+        self.file = file
+        self.progress = progress
+    }
+
     func repair(_ result: LoginResult) async -> String {
         status = String(localized: "Checking game files…")
         file = ""

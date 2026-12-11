@@ -19,6 +19,10 @@ final class PatchController: ObservableObject {
     @Published private(set) var installed = 0
     @Published private(set) var count = 0
     @Published private(set) var transfer = ""
+    /// 单文件进度条开关：上游串行下载有单文件粒度故显示；CN 后端为并发下载只报全程字节，隐藏避免重复
+    @Published var showFileProgress = true
+    /// CN：是否已在安装阶段标记过「下载完成」（只标记一次，防止并发应用报告来回改写下载条）
+    private var cnSeenApply = false
 
     func install(_ patches: [Patch]) async throws {
         guard !patches.isEmpty else { return }
@@ -48,6 +52,48 @@ final class PatchController: ObservableObject {
                     }
                 })
         }
+    }
+    // MARK: CN（P8）：V3 增量更新进度灌入原版 patching 视图——UI 与上游完全一致，数据源 SdoBridge 轮询
+
+    /// CN：更新开始（packageCount = 增量包数，驱动 Installing 区进度条）
+    func cnBegin(packageCount: Int) {
+        count = packageCount
+        installed = 0
+        downloadProgress = 0
+        fileProgress = 0
+        downloadName = ""
+        installName = ""
+        transfer = ""
+        showFileProgress = false
+        cnSeenApply = false
+    }
+
+    /// CN：下载进度（file = 当前包名，fraction = 总体进度，transfer = "已下 / 总量 · 速度"）
+    func cnSet(file: String, fraction: Double, transfer: String, installName: String) {
+        downloadName = file
+        downloadProgress = fraction
+        fileProgress = fraction
+        self.transfer = transfer
+        self.installName = installName
+    }
+
+    /// CN：全部增量包应用完成
+    func cnFinish() {
+        installed = count
+        installName = ""
+    }
+
+    /// CN：应用阶段（IsByteProgress=false，Progress/Total 为差分文件数）→ 驱动 Installing 区。
+    /// 下载条仅在首次应用报告时收尾为「下载完成」——此后回退全量下载的字节报告会接管下载条。
+    func cnApply(applied: Int, total: Int, file: String) {
+        if !cnSeenApply {
+            downloadProgress = 1
+            transfer = "下载完成"
+            cnSeenApply = true
+        }
+        count = total
+        installed = applied
+        installName = file
     }
 }
 
@@ -151,9 +197,11 @@ struct PatchProgressView: View {
             ProgressView(value: model.downloadProgress)
             Text(model.transfer).font(.caption).monospacedDigit()
                 .foregroundStyle(.secondary)
-            Text(model.downloadName).font(.caption).lineLimit(1).truncationMode(
-                .middle)
-            ProgressView(value: model.fileProgress)
+            if model.showFileProgress {
+                Text(model.downloadName).font(.caption).lineLimit(1).truncationMode(
+                    .middle)
+                ProgressView(value: model.fileProgress)
+            }
             Divider()
             Label("Installing", systemImage: "shippingbox").font(.headline)
             ProgressView(

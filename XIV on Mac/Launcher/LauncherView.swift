@@ -9,7 +9,10 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-private enum LoginField { case username, password, oneTimePassword }
+private enum LoginField { case account, password }
+
+/// CN P8-B：登录面板三种模式（账密/扫码/一键登录）共用内容区高度，底部动作行对齐
+enum SdoPanelMetrics { static let modeContentHeight: CGFloat = 224 }
 
 struct LauncherView: View {
     @ObservedObject var model: LauncherModel
@@ -49,9 +52,6 @@ struct LauncherView: View {
             case .otp:
                 OTPSetupView(username: model.username, save: model.saveOTP)
             case .rosetta: rosettaSheet
-            case .sdoLogin: SdoLoginSheet(model: model)
-            case .sdoQr: SdoQrSheet(model: model)
-            case .sdoPush: SdoPushSheet(model: model)
             }
         }
         .fileImporter(
@@ -162,12 +162,22 @@ struct LauncherView: View {
     }
 
     private var accountPanel: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 Image(systemName: "person.crop.circle")
                     .font(.title3).foregroundStyle(XOMStyle.accent)
                 Text("Account").font(.headline)
                 Spacer()
+                // 服务器名（只显示大区名，右对齐在标题行）
+                if let endpoint = model.sdoEndpoint {
+                    HStack(spacing: 4) {
+                        Image(systemName: "server.rack")
+                            .font(.caption)
+                        Text(endpoint.AreaName)
+                            .font(.caption)
+                    }
+                    .foregroundStyle(.secondary)
+                }
                 if model.phase == .playing {
                     Image(systemName: "gamecontroller.fill")
                         .foregroundStyle(.secondary).help("Game running")
@@ -176,7 +186,7 @@ struct LauncherView: View {
             if model.isBusy {
                 operation
             } else {
-                credentials
+                sdoAccountContent
             }
             Spacer(minLength: 0)
             Divider()
@@ -192,194 +202,165 @@ struct LauncherView: View {
         .xomGlass()
     }
 
-    private var credentials: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text("Square Enix ID").font(.caption).foregroundStyle(
-                        .secondary)
-                    Spacer()
-                    if !model.accounts.isEmpty {
-                        Menu {
-                            ForEach(model.accounts, id: \.username) { account in
-                                Button(account.username) {
-                                    model.selectAccount(account)
-                                    focusFirstEmptyField()
+    /// P8-B：国服登录面板（未登录=账密/扫码/推送三模式；已登录=多账号切换 + 启动游戏）
+    @State private var sdoLoginMode: SdoLoginMode = .password
+    enum SdoLoginMode { case password, qr, push }
+
+    @ViewBuilder private var sdoAccountContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let sessionUser = model.sdoSessionUsername,
+                !model.sdoSwitchingAccount
+            {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                        Text(sessionUser).font(.headline)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        // 多账号切换：历史会话仍有效的账号
+                        if model.sdoAccounts.count > 1 {
+                            Menu {
+                                ForEach(model.sdoAccounts, id: \.self) { name in
+                                    Button {
+                                        model.sdoActivateAccount(name)
+                                    } label: {
+                                        if name == sessionUser {
+                                            Label(name, systemImage: "checkmark")
+                                        } else {
+                                            Text(name)
+                                        }
+                                    }
                                 }
+                            } label: {
+                                Image(systemName: "person.2")
                             }
-                        } label: {
-                            Image(systemName: "person.2")
+                            .menuStyle(.borderlessButton).fixedSize()
+                            .help("切换已登录账号")
+                            .accessibilityLabel("切换已登录账号")
                         }
-                        .menuStyle(.borderlessButton).fixedSize().help(
-                            "Saved accounts"
-                        )
-                        .accessibilityLabel("Saved accounts")
                     }
+                    Text("登录会话已保存").font(.caption).foregroundStyle(
+                        .secondary)
+                    Button("登录其他账号") { model.sdoSwitchingAccount = true }
+                        .xomOutlinedSecondaryButton()
+                        .controlSize(.large)
+                        .padding(.vertical, 12)
+                    Button {
+                        model.sdoStartGame()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("启动游戏").fontWeight(.semibold)
+                            Image(systemName: "arrow.right")
+                            Spacer()
+                        }.padding(.vertical, 8)
+                    }
+                    .xomPrimaryButton().controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.sdoGameRunning || model.phase == .playing)
                 }
-                TextField("Square Enix ID", text: $model.username)
-                    .textContentType(.username).focused(
-                        $focusedField, equals: .username
-                    )
-                    .onSubmit { focusedField = .password }
-                    .textFieldStyle(.plain).padding(11)
+            } else {
+                // 分段选择：原生系统分段控件（macOS 26 自带液态玻璃渲染），居中
+                Picker("", selection: $sdoLoginMode) {
+                    Text("账号密码").tag(SdoLoginMode.password)
+                    Text("扫码登录").tag(SdoLoginMode.qr)
+                    Text("一键登录").tag(SdoLoginMode.push)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .frame(maxWidth: .infinity)
+
+                switch sdoLoginMode {
+                case .password: sdoPasswordForm
+                case .qr: SdoQrLoginView(model: model)
+                case .push: SdoPushLoginView(model: model)
+                }
+
+                    if model.sdoSessionUsername != nil {
+                        // 切换账号中：原会话仍保留，可一键切回
+                        Button {
+                            model.sdoSwitchingAccount = false
+                        } label: {
+                            Text("选择已保存登录账号")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .xomOutlinedSecondaryButton()
+                        .controlSize(.large)
+                        .padding(.top, 2)
+                    }
+            }
+        }
+    }
+
+    private var sdoPasswordForm: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("盛趣通行证账号").font(.caption).foregroundStyle(
+                        .secondary)
+                    HStack(spacing: 8) {
+                        TextField("盛趣通行证账号", text: $model.sdoAccount)
+                            .textContentType(.username).focused(
+                                $focusedField, equals: .account
+                            )
+                            .onSubmit { focusedField = .password }
+                            .textFieldStyle(.plain)
+                        if model.sdoAccounts.count > 1 {
+                            Menu {
+                                ForEach(model.sdoAccounts, id: \.self) { name in
+                                    Button(name) { model.sdoAccount = name }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .accessibilityLabel("选择已保存的账号")
+                        }
+                    }
+                    .padding(10)
                     .background(
                         .primary.opacity(0.045),
                         in: RoundedRectangle(cornerRadius: 10))
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("密码").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("静态密码或叨鱼动态密码")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    SecureField("密码", text: $model.sdoPassword)
+                        .textContentType(.password).focused(
+                            $focusedField, equals: .password
+                        )
+                        .onSubmit { model.sdoLoginFromPanel() }
+                        .textFieldStyle(.plain).padding(10)
+                        .background(
+                            .primary.opacity(0.045),
+                            in: RoundedRectangle(cornerRadius: 10))
+                }
             }
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Square Enix Password").font(.caption).foregroundStyle(
-                    .secondary)
-                SecureField("Square Enix Password", text: $model.password)
-                    .textContentType(.password).focused(
-                        $focusedField, equals: .password
-                    )
-                    .onSubmit { model.login() }
-                    .textFieldStyle(.plain).padding(11)
-                    .background(
-                        .primary.opacity(0.045),
-                        in: RoundedRectangle(cornerRadius: 10))
-            }
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text("One-Time Password")
-                    Spacer()
-                    Text("Optional").foregroundStyle(.tertiary)
-                }.font(.caption).foregroundStyle(.secondary)
-                OneTimeCodeField(
-                    text: $model.oneTimePassword, focusedField: $focusedField)
-                    .onSubmit { model.login() }
-            }
-            HStack {
-                Toggle(
-                    "Auto-OTP",
-                    isOn: Binding(
-                        get: { model.automaticOTP },
-                        set: model.toggleAutomaticOTP))
-                Spacer()
-                Toggle(
-                    "Auto-Login",
-                    isOn: Binding(
-                        get: { model.autoLogin },
-                        set: {
-                            model.autoLogin = $0
-                            if $0 { confirmAutoLogin = true }
-                        }))
-            }.font(.caption).toggleStyle(.checkbox)
+            Spacer(minLength: 0)
+            Toggle("保存登录状态", isOn: $model.sdoKeepLogin)
+                .toggleStyle(.checkbox).font(.caption)
             Button {
-                model.login()
+                model.sdoLoginFromPanel()
             } label: {
                 HStack {
                     Spacer()
-                    Text("Login").fontWeight(.semibold)
+                    Text("登录").fontWeight(.semibold)
                     Image(systemName: "arrow.right")
                     Spacer()
                 }.padding(.vertical, 8)
             }
             .xomPrimaryButton().controlSize(.large)
-            .keyboardShortcut(.defaultAction).disabled(!model.canLogin)
-            .padding(.top, 2)
-            Button {
-                model.sheet = .sdoLogin
-            } label: {
-                Text("国服登录（测试）").font(.caption)
-            }
-            .buttonStyle(.link)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, 4)
-            HStack(spacing: 0) {
-                Spacer()
-                Button {
-                    model.sdoV3CheckUpdate()
-                } label: {
-                    if model.sdoV3Checking {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text("检查中…").font(.caption)
-                        }
-                    } else {
-                        Text("检查游戏更新（V3）").font(.caption)
-                    }
-                }
-                .buttonStyle(.link)
-                .disabled(model.sdoV3Checking)
-                Text("  ")
-                Button {
-                    model.sdoV3Update()
-                } label: {
-                    if model.sdoV3Updating {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text(model.sdoV3ProgressText ?? "更新中…").font(.caption)
-                        }
-                    } else {
-                        Text("增量更新（V3）").font(.caption)
-                    }
-                }
-                .buttonStyle(.link)
-                .disabled(model.sdoV3Updating)
-                Text("  ")
-                Button {
-                    model.sdoIntegrityCheck(deep: false)
-                } label: {
-                    if model.sdoCheckingIntegrity {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text("校验中…").font(.caption)
-                        }
-                    } else {
-                        Text("完整性校验（测试）").font(.caption)
-                    }
-                }
-                .buttonStyle(.link)
-                .disabled(model.sdoCheckingIntegrity)
-                Text("  ")
-                Button {
-                    model.sdoRepairGame()
-                } label: {
-                    if model.sdoRepairing {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text(model.sdoRepairProgressText ?? "修复中…").font(.caption)
-                        }
-                    } else {
-                        Text("修复游戏文件（测试）").font(.caption)
-                    }
-                }
-                .buttonStyle(.link)
-                .disabled(model.sdoRepairing)
-                Text("  ")
-                Button {
-                    model.sdoStartGame()
-                } label: {
-                    if model.sdoGameRunning {
-                        HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini)
-                            Text("正在启动…").font(.caption)
-                        }
-                    } else {
-                        Text("启动国服游戏（测试）").font(.caption)
-                    }
-                }
-                .buttonStyle(.link)
-                .disabled(model.sdoGameRunning)
-            }
-            .padding(.top, 2)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!model.sdoCanLoginFromPanel)
         }
-        .onAppear(perform: focusFirstEmptyField)
-    }
-
-    private func focusFirstEmptyField() {
-        if model.username.trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty
-        {
-            focusedField = .username
-        } else if model.password.isEmpty {
-            focusedField = .password
-        } else if model.oneTimePassword.isEmpty {
-            focusedField = .oneTimePassword
-        } else {
-            focusedField = nil
-        }
+        .frame(height: SdoPanelMetrics.modeContentHeight, alignment: .top)
     }
 
     @ViewBuilder private var operation: some View {
@@ -479,80 +460,10 @@ struct LauncherView: View {
         BannerCarousel(banners: PreviewContent.banners, isLoading: false)
     }
 
-    #Preview("One-time password") {
-        @Previewable @FocusState var focusedField: LoginField?
-        OneTimeCodeField(text: .constant("123456"), focusedField: $focusedField)
-            .padding().frame(width: 304)
-    }
-
     #Preview("Auto-OTP setup") {
         OTPSetupView(username: "WarriorOfLight", save: { _ in })
     }
 #endif
-
-private struct OneTimeCodeField: View {
-    @Binding var text: String
-    var focusedField: FocusState<LoginField?>.Binding
-    @State private var input = ""
-
-    private var isFocused: Bool {
-        focusedField.wrappedValue == .oneTimePassword
-    }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "key.horizontal")
-                    .foregroundStyle(isFocused ? XOMStyle.accent : .secondary)
-                    .accessibilityHidden(true)
-                TextField("000000", text: $input)
-                    .textFieldStyle(.plain)
-                    .textContentType(.oneTimeCode)
-                    .font(
-                        .system(size: 23, weight: .medium, design: .monospaced)
-                    )
-                    .multilineTextAlignment(.center)
-                    .tint(XOMStyle.accent)
-                    .focused(focusedField, equals: .oneTimePassword)
-                    .accessibilityLabel("One-Time Password")
-                    .accessibilityHint("Optional six-digit code")
-                Text("\(input.count)/6")
-                    .font(
-                        .system(size: 10, weight: .medium, design: .monospaced)
-                    )
-                    .foregroundStyle(.secondary).accessibilityHidden(true)
-            }
-            HStack(spacing: 5) {
-                ForEach(0..<6) { index in
-                    Capsule().fill(
-                        index < input.count
-                            ? XOMStyle.accent : .primary.opacity(0.1)
-                    )
-                    .frame(height: 2)
-                }
-            }.accessibilityHidden(true)
-        }
-        .padding(12)
-        .background(
-            .primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    isFocused ? XOMStyle.accent : .primary.opacity(0.1),
-                    lineWidth: isFocused ? 1.5 : 1)
-        }
-        .onAppear { input = text }
-        .onChange(of: input) { value in
-            let digits = OneTimeCode.sanitize(value)
-            if input != digits { input = digits }
-            if text != digits { text = digits }
-        }
-        .onChange(of: text) { value in
-            if input != value { input = value }
-        }
-    }
-}
 
 private struct NewsRow: View {
     let item: Frontier.Info.News
@@ -610,6 +521,15 @@ private struct BannerCarousel: View {
         .autoconnect()
 
     private var index: Int { bannerIndex(at: position) }
+
+    /// 按图片原始比例自适应高度（宽度固定 640），无图时保持原 250 兜底
+    private var bannerHeight: CGFloat {
+        guard let first = banners.first else { return 250 }
+        let size = first.image.size
+        guard size.width > 0 else { return 250 }
+        return 640 * size.height / size.width
+    }
+
     private var isInteracting: Bool {
         hovered || focusedBanner != nil || focusedControl != nil
             || accessibleBanner != nil || accessibleControl != nil
@@ -630,7 +550,7 @@ private struct BannerCarousel: View {
                             .scaledToFit()
                     }
                     .buttonStyle(.plain)
-                    .frame(width: 640, height: 250)
+                    .frame(width: 640, height: bannerHeight)
                     .offset(x: CGFloat(slot - position) * 640)
                     .transition(.identity)
                     .allowsHitTesting(slot == position)
@@ -662,7 +582,8 @@ private struct BannerCarousel: View {
                     .foregroundStyle(.tertiary).accessibilityHidden(true)
             }
         }
-        .frame(width: 640, height: 250)
+        .frame(width: 640, height: bannerHeight)
+        .animation(.easeInOut(duration: 0.25), value: bannerHeight)
         .overlay {
             if banners.count > 1 {
                 GlassGroup {

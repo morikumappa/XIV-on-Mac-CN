@@ -69,6 +69,24 @@ extension View {
         modifier(GlassSurface(radius: radius, interactive: interactive))
     }
 
+    /// 次级按钮：真玻璃材质 + 白色染色贴近原 bordered 浅色（macOS 26 玻璃；旧系统回退 bordered 胶囊描边）
+    @ViewBuilder func xomOutlinedSecondaryButton() -> some View {
+        if #available(macOS 26.0, *) {
+            self.buttonStyle(.plain)
+                .font(.body)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .glassEffect(
+                    .regular.tint(.white.opacity(0.35)).interactive(),
+                    in: Capsule())
+                .tint(Color.primary)
+        } else {
+            self.buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.2)))
+        }
+    }
+
     @ViewBuilder func xomPrimaryButton() -> some View {
         if #available(macOS 26.0, *) {
             buttonStyle(.glassProminent).tint(XOMStyle.accent)
@@ -76,6 +94,7 @@ extension View {
             buttonStyle(.borderedProminent).tint(XOMStyle.accent)
         }
     }
+
 }
 
 struct GlassGroup<Content: View>: View {
