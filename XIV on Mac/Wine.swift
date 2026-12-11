@@ -30,7 +30,9 @@ enum Wine {
         addEnvironmentVariable(
             "DXMT_METALFX_SPATIAL_SWAPCHAIN",
             Settings.metalFxSpatialEnabled ? "1" : "0")
-        addEnvironmentVariable("LANG", "en_US")
+        // CN：国服客户端 ANSI 路径（窗口标题等）按 GBK/CP936 设计，上游的 en_US 是
+        // CP1252，中文标题会变成「？？？？」（cn 分支改动，上游保持 en_US）
+        addEnvironmentVariable("LANG", "zh_CN.UTF-8")
         addEnvironmentVariable("MVK_CONFIG_LOG_LEVEL", "mvk_error")
         addEnvironmentVariable("DOTNET_EnableWriteXorExecute", "0")  // XXX Required for Apple Silicon and .NET 7+
         addEnvironmentVariable(
@@ -127,6 +129,15 @@ enum Wine {
         leftCommandIsCtrl = leftCommandIsCtrl
         rightCommandIsCtrl = rightCommandIsCtrl
         Settings.platform = Settings.platform
+        // CN：把 prefix 的 ANSI 代码页固定为 CP936（GBK）。LANG 只影响新建 prefix，
+        // 已有 prefix 的代码页写在注册表里，这里每次 boot 幂等校正；
+        // 否则国服客户端的 GBK 窗口标题/文本在 CP1252 下变「？？？？」
+        addReg(
+            key: "HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\Nls\\CodePage",
+            value: "ACP", data: "936")
+        addReg(
+            key: "HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\Nls\\CodePage",
+            value: "OEMCP", data: "936")
     }
 
     static func addReg(key: String, value: String, data: String) {
