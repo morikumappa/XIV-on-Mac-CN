@@ -200,10 +200,73 @@ struct LauncherView: View {
         .padding(24)
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .xomGlass()
+        .alert(
+            "删除登录状态",
+            isPresented: Binding(
+                get: { sdoPendingDelete != nil },
+                set: { if !$0 { sdoPendingDelete = nil } }
+            ),
+            presenting: sdoPendingDelete
+        ) { name in
+            Button("删除", role: .destructive) {
+                model.sdoDeleteAccountSession(name)
+                sdoPendingDelete = nil
+            }
+            Button("取消", role: .cancel) { sdoPendingDelete = nil }
+        } message: { name in
+            Text("将删除「\(name)」的登录状态（本地会话），下次进入游戏需重新登录。用户名记忆保留。")
+        }
+        .sheet(isPresented: $sdoShowRememberedPicker) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("删除用户名").font(.headline)
+                Text("勾选要删除的账号，不影响已保存的登录状态。")
+                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.sdoAccounts, id: \.self) { name in
+                        Toggle(
+                            name,
+                            isOn: Binding(
+                                get: { sdoRememberedSelection.contains(name) },
+                                set: {
+                                    if $0 {
+                                        sdoRememberedSelection.insert(name)
+                                    } else {
+                                        sdoRememberedSelection.remove(name)
+                                    }
+                                }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("取消") { sdoShowRememberedPicker = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("删除", role: .destructive) {
+                        let targets = sdoRememberedSelection
+                        for name in targets {
+                            model.sdoDeleteRememberedAccount(name)
+                        }
+                        sdoRememberedSelection = []
+                        sdoShowRememberedPicker = false
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(sdoRememberedSelection.isEmpty)
+                }
+            }
+            .padding(20)
+            .frame(width: 340)
+        }
     }
 
     /// P8-B：国服登录面板（未登录=账密/扫码/推送三模式；已登录=多账号切换 + 启动游戏）
     @State private var sdoLoginMode: SdoLoginMode = .password
+    /// 待确认删除登录状态的账号名（非 nil 时弹确认框）
+    @State private var sdoPendingDelete: String?
+    /// 未登录态「删除用户名…」：弹窗内多选账号
+    @State private var sdoShowRememberedPicker = false
+    @State private var sdoRememberedSelection: Set<String> = []
     enum SdoLoginMode { case password, qr, push }
 
     @ViewBuilder private var sdoAccountContent: some View {
@@ -218,10 +281,10 @@ struct LauncherView: View {
                         Text(sessionUser).font(.headline)
                             .lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        // 多账号切换：历史会话仍有效的账号
-                        if model.sdoAccounts.count > 1 {
+                        // 多账号切换：历史会话仍有效的账号（删除登录状态走「删除登录状态」按钮）
+                        if model.sdoSessionAccounts.count > 1 {
                             Menu {
-                                ForEach(model.sdoAccounts, id: \.self) { name in
+                                ForEach(model.sdoSessionAccounts, id: \.self) { name in
                                     Button {
                                         model.sdoActivateAccount(name)
                                     } label: {
@@ -242,10 +305,23 @@ struct LauncherView: View {
                     }
                     Text("登录会话已保存").font(.caption).foregroundStyle(
                         .secondary)
-                    Button("登录其他账号") { model.sdoSwitchingAccount = true }
+                    HStack(spacing: 10) {
+                        Button {
+                            model.sdoSwitchingAccount = true
+                        } label: {
+                            Text("登录其他账号").frame(maxWidth: .infinity)
+                        }
                         .xomOutlinedSecondaryButton()
                         .controlSize(.large)
-                        .padding(.vertical, 12)
+                        Button {
+                            sdoPendingDelete = sessionUser
+                        } label: {
+                            Text("删除登录状态").frame(maxWidth: .infinity)
+                        }
+                        .xomOutlinedSecondaryButton()
+                        .controlSize(.large)
+                    }
+                    .padding(.vertical, 12)
                     Button {
                         model.sdoStartGame()
                     } label: {
@@ -305,12 +381,19 @@ struct LauncherView: View {
                             )
                             .onSubmit { focusedField = .password }
                             .textFieldStyle(.plain)
-                        if model.sdoAccounts.count > 1 {
-                            Menu {
-                                ForEach(model.sdoAccounts, id: \.self) { name in
-                                    Button(name) { model.sdoAccount = name }
-                                }
+                        if !model.sdoAccounts.isEmpty {
+                        Menu {
+                            ForEach(model.sdoAccounts, id: \.self) { name in
+                                Button(name) { model.sdoAccount = name }
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                sdoRememberedSelection = []
+                                sdoShowRememberedPicker = true
                             } label: {
+                                Label("删除用户名…", systemImage: "trash")
+                            }
+                        } label: {
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }

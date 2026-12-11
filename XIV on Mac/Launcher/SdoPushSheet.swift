@@ -16,6 +16,9 @@ struct SdoPushLoginView: View {
     @State private var handle: Int?
     @State private var pollTask: Task<Void, Never>?
     @State private var prefilled = false
+    /// 「删除用户名…」弹窗
+    @State private var showRememberedPicker = false
+    @State private var rememberedSelection: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -31,6 +34,13 @@ struct SdoPushLoginView: View {
                             Menu {
                                 ForEach(model.sdoAccounts, id: \.self) { name in
                                     Button(name) { account = name }
+                                }
+                                Divider()
+                                Button(role: .destructive) {
+                                    rememberedSelection = []
+                                    showRememberedPicker = true
+                                } label: {
+                                    Label("删除用户名…", systemImage: "trash")
                                 }
                             } label: {
                                 Image(systemName: "chevron.up.chevron.down")
@@ -89,6 +99,48 @@ struct SdoPushLoginView: View {
             }
         }
         .frame(height: SdoPanelMetrics.modeContentHeight, alignment: .top)
+        .sheet(isPresented: $showRememberedPicker) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("删除用户名").font(.headline)
+                Text("勾选要删除的账号，不影响已保存的登录状态。")
+                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.sdoAccounts, id: \.self) { name in
+                        Toggle(
+                            name,
+                            isOn: Binding(
+                                get: { rememberedSelection.contains(name) },
+                                set: {
+                                    if $0 {
+                                        rememberedSelection.insert(name)
+                                    } else {
+                                        rememberedSelection.remove(name)
+                                    }
+                                }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("取消") { showRememberedPicker = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("删除", role: .destructive) {
+                        let targets = rememberedSelection
+                        for name in targets {
+                            model.sdoDeleteRememberedAccount(name)
+                        }
+                        rememberedSelection = []
+                        showRememberedPicker = false
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(rememberedSelection.isEmpty)
+                }
+            }
+            .padding(20)
+            .frame(width: 340)
+        }
         .onAppear {
             guard !prefilled else { return }
             prefilled = true

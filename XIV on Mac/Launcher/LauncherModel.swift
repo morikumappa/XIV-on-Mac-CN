@@ -61,6 +61,8 @@ final class LauncherModel: ObservableObject {
     @Published var sdoPassword = ""
     @Published var sdoSwitchingAccount = false
     @Published var sdoAccounts: [String] = []
+    /// 已登录面板 person.2：仍持有本地会话的账号（与用户名记忆列表独立管理）
+    @Published var sdoSessionAccounts: [String] = []
     @Published var selectingGamePath = false
     @Published var unvalidatedGamePath: URL?
     @Published var needsFirstAid = false
@@ -130,6 +132,8 @@ final class LauncherModel: ObservableObject {
         sdoAccount = saved?.3?.account ?? ""
         sdoPassword = ""
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
+        sdoSessionAccounts =
+            (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
         // P8 演示收尾：清理 -demoMultiAccount 注入的假会话残留，尽量恢复真实会话
         let restored = try? await backgroundWork { SdoCredentials.purgeDemoSessions() }
         if let restored {
@@ -141,6 +145,8 @@ final class LauncherModel: ObservableObject {
             sdoAccount = ""
         }
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
+        sdoSessionAccounts =
+            (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
         configureOTP()
         if Util.getXOMRuntimeEnvironment() == .appleSiliconNative
             && !Util.rosettaIsInstalled()
@@ -495,10 +501,48 @@ final class LauncherModel: ObservableObject {
             Task {
                 try? await backgroundWork { SdoCredentials.recordAccount(account) }
                 sdoAccounts = SdoCredentials.knownAccounts()
+                sdoSessionAccounts = SdoCredentials.sessionAccounts()
             }
         }
         // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）
         sdoStartGame()
+    }
+
+    /// CN：删除登录状态（会话分键，用户名记忆保留）；删的是当前登录账号时，
+    /// 还有其他会话账号就自动切过去（留在登录态），一个都不剩才退回未登录态
+    func sdoDeleteAccountSession(_ username: String) {
+        let wasCurrent = SdoCredentials.removeSession(username: username)
+        sdoSessionAccounts = SdoCredentials.sessionAccounts()
+        if wasCurrent {
+            if let next = sdoSessionAccounts.first,
+                let session = SdoCredentials.activateSession(username: next)
+            {
+                sdoSessionUsername = session.username
+                sdoAccount = session.username
+                status = "已删除 \(username) 的登录状态，已切换到 \(session.username)"
+            } else {
+                sdoSessionUsername = nil
+                sdoActiveSession = nil
+                status = "已删除登录状态，请重新登录"
+            }
+        } else {
+            status = "已删除账号 \(username) 的登录状态"
+        }
+        CNLog.sdo.notice(
+            "deleteSession：\(username, privacy: .public) current=\(wasCurrent)")
+    }
+
+    /// CN：删除用户名记忆（记名 + 已存密码），不影响登录会话；
+    /// 删的是输入框当前记忆账号时回落到缺省（空），不留已删除的名字
+    func sdoDeleteRememberedAccount(_ username: String) {
+        SdoCredentials.removeRememberedAccount(username)
+        sdoAccounts = SdoCredentials.knownAccounts()
+        if username == sdoAccount {
+            sdoAccount = ""
+        }
+        status = "已删除用户名：\(username)"
+        CNLog.sdo.notice(
+            "deleteRememberedAccount：\(username, privacy: .public)")
     }
 
     /// P8-B：激活另一已登录账号（把该账号会话写回 session-current）

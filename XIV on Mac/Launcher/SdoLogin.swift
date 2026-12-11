@@ -407,12 +407,52 @@ enum SdoCredentials {
 
     /// P8-B「切换账号」：删除当前会话（按用户名分键的历史条目保留，用于多账号扩展）
     static func deleteCurrentSession() {
-        keychain["session-current"] = nil
+        removeWithLog("session-current")
     }
 
     /// 删除指定账号的会话分键条目
     static func deleteSession(username: String) {
-        keychain["session-\(username)"] = nil
+        removeWithLog("session-\(username)")
+    }
+
+    /// 钥匙串删除（带诊断日志）：subscript 设 nil 会静默吞错，这里显式记录成败。
+    /// Debug 本地签名构建下 SecItemDelete 会报 errSecInvalidOwnerEdit（条目 owner 是旧的
+    /// 二进制，每次重编译都换），删除失败退而改写为空值——读取方解码空值等同不存在；
+    /// 改写权限是有的（登录覆盖保存一直成功），正式签名构建会走正常删除路径。
+    private static func removeWithLog(_ key: String) {
+        do {
+            try keychain.remove(key)
+            sdoLog.notice("keychain remove ok：\(key, privacy: .public)")
+        } catch {
+            sdoLog.error(
+                "keychain remove 失败 \(key, privacy: .public)：\(String(describing: error), privacy: .public)，改写为空值兜底")
+            keychain[key] = ""
+        }
+    }
+
+    /// 删除登录状态（会话分键）；删的是当前登录账号时同时清 session-current，
+    /// 用户名记忆（记名/密码）保留。返回是否删了当前账号。
+    @discardableResult
+    static func removeSession(username: String) -> Bool {
+        let wasCurrent = currentSession()?.username == username
+        if wasCurrent { deleteCurrentSession() }
+        deleteSession(username: username)
+        if wasCurrent {
+            sdoLog.notice("removeSession：\(username, privacy: .public) 为当前登录账号，session-current 已清")
+        }
+        return wasCurrent
+    }
+
+    /// 删除用户名记忆（记名 + 已存密码），不动登录会话——未登录态下拉的管理入口
+    static func removeRememberedAccount(_ username: String) {
+        var list = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
+        list.removeAll { $0 == username }
+        UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
+        removeWithLog("password-\(username)")
+        // 自动填充名指向被删记忆时，回落到剩余记忆
+        if keychain["account"] == username {
+            removeWithLog("account")
+        }
     }
 
     /// P8 演示残留清理：移除 -demoMultiAccount 注入的假会话（sndaId 带 demo- 前缀），
@@ -444,10 +484,15 @@ enum SdoCredentials {
 
     // MARK: - 多账号（P8-B）
 
-    /// 已登录过且本地仍有会话的账号列表（UserDefaults 记名，Keychain 存会话）
+    /// 未登录态下拉：用户名记忆列表（sdoKnownAccounts 原始记名，不过滤会话——
+    /// 会话被删后用户名记忆仍在，方便重新输入）
     static func knownAccounts() -> [String] {
-        (UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? [])
-            .filter { session(username: $0) != nil }
+        UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
+    }
+
+    /// 已登录面板 person.2：仍持有本地会话的账号列表
+    static func sessionAccounts() -> [String] {
+        knownAccounts().filter { session(username: $0) != nil }
     }
 
     static func recordAccount(_ account: String) {
