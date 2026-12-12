@@ -42,26 +42,6 @@ enum GraphicsInstaller {
         }
     }
 
-    static func restore(dllName: String) {
-        let fm = FileManager.default
-        let winDllPath = system32.appendingPathComponent(dllName).path
-        let oldDllPath = winDllPath + ".old"
-
-        if fm.fileExists(atPath: oldDllPath) {
-            do {
-                try fm.removeItem(atPath: winDllPath)
-                try fm.moveItem(atPath: oldDllPath, toPath: winDllPath)
-                Log.information(
-                    "[GraphicsInstaller] restored old wine dx dll \(oldDllPath) to \(winDllPath)"
-                )
-            } catch {
-                Log.error(
-                    "[GraphicsInstaller] error restoring old wine dx dll \(oldDllPath)\n\(error)"
-                )
-            }
-        }
-    }
-
     static func ensureBackend() {
         install(dll: d3dcompilerDll)
     }

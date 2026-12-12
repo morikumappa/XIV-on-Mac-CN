@@ -230,16 +230,6 @@ enum SdoBridge {
         } catch { logPayload(payload, ok: false); throw error }
     }
 
-    static func oneClickLogin(
-        sessionKey: String, sndaId: String
-    ) throws -> SdoLoginOutcome {
-        sdoLog.notice("oneClickLogin → sndaId=\(sndaId.prefix(3))…(len \(sndaId.count))")
-        let payload = read(trySdoOneClickLogin(sessionKey, sndaId, false))
-        do { let r = try call(payload, as: SdoLoginOutcome.self)
-            logPayload(payload, ok: true); return r
-        } catch { logPayload(payload, ok: false); throw error }
-    }
-
     // MARK: 扫码 / 推送（Start/Poll/Cancel 三段式，会话句柄由后端托管）
 
     static func qrLoginStart() throws -> SdoQrStart {

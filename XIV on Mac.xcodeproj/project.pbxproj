@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		073649AD281E35C700DA41F7 /* PrefsGraphics.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 073649AC281E35C700DA41F7 /* PrefsGraphics.tiff */; };
-		073649AF281E393000DA41F7 /* PrefsGeneral.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 073649AE281E393000DA41F7 /* PrefsGeneral.tiff */; };
 		0762AB8E2973A09A00A4D6E0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0762AB8D2973A09A00A4D6E0 /* SettingsView.swift */; };
 		0762AB902973AE2000A4D6E0 /* SettingsGeneralTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0762AB8F2973AE2000A4D6E0 /* SettingsGeneralTabView.swift */; };
 		0762AB922973AEB400A4D6E0 /* SettingsGraphicsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0762AB912973AEB400A4D6E0 /* SettingsGraphicsTabView.swift */; };
@@ -19,18 +18,12 @@
 		0786F05E29BBF67400009AD5 /* ScreenCaptureEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0786F05D29BBF67400009AD5 /* ScreenCaptureEngine.swift */; };
 		079A343027F90F350043BEEA /* FirstAidModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079A342F27F90F350043BEEA /* FirstAidModel.swift */; };
 		079A343227FA59D90043BEEA /* FFXIVCFGEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079A343127FA59D90043BEEA /* FFXIVCFGEncoder.swift */; };
-		07A3498B2805689200A9D7D0 /* CfgCheckGood.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07A349892805689200A9D7D0 /* CfgCheckGood.tiff */; };
-		07A3498C2805689200A9D7D0 /* CfgCheckProbFailed.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07A3498A2805689200A9D7D0 /* CfgCheckProbFailed.tiff */; };
-		07A3499028056C7600A9D7D0 /* CfgCheckProblems.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07A3498F28056C7600A9D7D0 /* CfgCheckProblems.tiff */; };
 		07AAF894283F3D08003C10FA /* PrefixMigrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AAF893283F3D08003C10FA /* PrefixMigrator.swift */; };
 		07B3506F29A457770010C1F5 /* BenchmarkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B3506E29A457770010C1F5 /* BenchmarkView.swift */; };
 		07B3507129A4717B0010C1F5 /* INIReadWrite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B3507029A4717B0010C1F5 /* INIReadWrite.swift */; };
 		07B3507329A4829C0010C1F5 /* ffxivbenchmarklauncher-Default.ini in Resources */ = {isa = PBXBuildFile; fileRef = 07B3507229A4829C0010C1F5 /* ffxivbenchmarklauncher-Default.ini */; };
 		07B529D527D97D2B005B78BF /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 07B529D727D97D2B005B78BF /* Localizable.strings */; };
 		07B5C83729C7AFCC0092C5C6 /* SettingsCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B5C83629C7AFCC0092C5C6 /* SettingsCaptureView.swift */; };
-		07BF3AF728063A8600794155 /* CfgCheckProbFixed.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07BF3AF628063A8600794155 /* CfgCheckProbFixed.tiff */; };
-		07BF3AFA2806507800794155 /* CfgCheckAdvFailed.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07BF3AF82806507800794155 /* CfgCheckAdvFailed.tiff */; };
-		07BF3AFB2806507800794155 /* CfgCheckAdvFixed.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07BF3AF92806507800794155 /* CfgCheckAdvFixed.tiff */; };
 		07C876DD280B7DD500CB0D8E /* FFXIV-MacDefault.cfg in Resources */ = {isa = PBXBuildFile; fileRef = 07C876DC280B7DD500CB0D8E /* FFXIV-MacDefault.cfg */; };
 		07E8A6662BD05698005AD41B /* ChocoboWalk2.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07E8A6642BD05698005AD41B /* ChocoboWalk2.tiff */; };
 		07E8A6672BD05698005AD41B /* ChocoboWalk1.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 07E8A6652BD05698005AD41B /* ChocoboWalk1.tiff */; };
@@ -75,7 +68,6 @@
 		5077A32C27C12A9100D4F1B8 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5077A32B27C12A9100D4F1B8 /* Settings.swift */; };
 		507BECDD2D27E142009BE4A5 /* d3dcompiler in Resources */ = {isa = PBXBuildFile; fileRef = 507BECDC2D27E130009BE4A5 /* d3dcompiler */; };
 		507C600127CAA72000BA3CC2 /* PatchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507C600027CAA72000BA3CC2 /* PatchController.swift */; };
-		508C678F29431BFF0046AA38 /* snowflake_x2.png in Resources */ = {isa = PBXBuildFile; fileRef = 508C678E29431BFF0046AA38 /* snowflake_x2.png */; };
 		509D0E2D2960536A0055367A /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 509D0E2C2960536A0055367A /* KeychainAccess */; };
 		509D0E302960540C0055367A /* AppMover in Frameworks */ = {isa = PBXBuildFile; productRef = 509D0E2F2960540C0055367A /* AppMover */; };
 		509FE19A27E3654E008D56D6 /* FFXIVEnums.swift in Sources */ = {isa = PBXBuildFile; fileRef = 509FE19927E3654E008D56D6 /* FFXIVEnums.swift */; };
@@ -116,7 +108,6 @@
 
 /* Begin PBXFileReference section */
 		073649AC281E35C700DA41F7 /* PrefsGraphics.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = PrefsGraphics.tiff; sourceTree = "<group>"; };
-		073649AE281E393000DA41F7 /* PrefsGeneral.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = PrefsGeneral.tiff; sourceTree = "<group>"; };
 		0762AB8D2973A09A00A4D6E0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		0762AB8F2973AE2000A4D6E0 /* SettingsGeneralTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGeneralTabView.swift; sourceTree = "<group>"; };
 		0762AB912973AEB400A4D6E0 /* SettingsGraphicsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGraphicsTabView.swift; sourceTree = "<group>"; };
@@ -126,9 +117,6 @@
 		0786F05D29BBF67400009AD5 /* ScreenCaptureEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureEngine.swift; sourceTree = "<group>"; };
 		079A342F27F90F350043BEEA /* FirstAidModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstAidModel.swift; sourceTree = "<group>"; };
 		079A343127FA59D90043BEEA /* FFXIVCFGEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFXIVCFGEncoder.swift; sourceTree = "<group>"; };
-		07A349892805689200A9D7D0 /* CfgCheckGood.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckGood.tiff; sourceTree = "<group>"; };
-		07A3498A2805689200A9D7D0 /* CfgCheckProbFailed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckProbFailed.tiff; sourceTree = "<group>"; };
-		07A3498F28056C7600A9D7D0 /* CfgCheckProblems.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckProblems.tiff; sourceTree = "<group>"; };
 		07AAF893283F3D08003C10FA /* PrefixMigrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrefixMigrator.swift; sourceTree = "<group>"; };
 		07B3506E29A457770010C1F5 /* BenchmarkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchmarkView.swift; sourceTree = "<group>"; };
 		07B3507029A4717B0010C1F5 /* INIReadWrite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = INIReadWrite.swift; sourceTree = "<group>"; };
@@ -136,9 +124,6 @@
 		07B529D627D97D2B005B78BF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F6C0DE0120261211AABB00C0DE0301 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		07B5C83629C7AFCC0092C5C6 /* SettingsCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCaptureView.swift; sourceTree = "<group>"; };
-		07BF3AF628063A8600794155 /* CfgCheckProbFixed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckProbFixed.tiff; sourceTree = "<group>"; };
-		07BF3AF82806507800794155 /* CfgCheckAdvFailed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckAdvFailed.tiff; sourceTree = "<group>"; };
-		07BF3AF92806507800794155 /* CfgCheckAdvFixed.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = CfgCheckAdvFixed.tiff; sourceTree = "<group>"; };
 		07C876DC280B7DD500CB0D8E /* FFXIV-MacDefault.cfg */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "FFXIV-MacDefault.cfg"; sourceTree = "<group>"; };
 		07E8A6642BD05698005AD41B /* ChocoboWalk2.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = ChocoboWalk2.tiff; sourceTree = "<group>"; };
 		07E8A6652BD05698005AD41B /* ChocoboWalk1.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = ChocoboWalk1.tiff; sourceTree = "<group>"; };
@@ -197,7 +182,6 @@
 		5077A32B27C12A9100D4F1B8 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		507BECDC2D27E130009BE4A5 /* d3dcompiler */ = {isa = PBXFileReference; lastKnownFileType = folder; path = d3dcompiler; sourceTree = "<group>"; };
 		507C600027CAA72000BA3CC2 /* PatchController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchController.swift; sourceTree = "<group>"; };
-		508C678E29431BFF0046AA38 /* snowflake_x2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = snowflake_x2.png; sourceTree = "<group>"; };
 		508C6791294324BC0046AA38 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		509FE19927E3654E008D56D6 /* FFXIVEnums.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFXIVEnums.swift; sourceTree = "<group>"; };
 		509FE19B27E39DCB008D56D6 /* FFXIVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFXIVApp.swift; sourceTree = "<group>"; };
@@ -244,15 +228,7 @@
 			isa = PBXGroup;
 			children = (
 				07E8A66F2BD06C79005AD41B /* Cameos */,
-				508C678E29431BFF0046AA38 /* snowflake_x2.png */,
-				07A349892805689200A9D7D0 /* CfgCheckGood.tiff */,
-				07A3498F28056C7600A9D7D0 /* CfgCheckProblems.tiff */,
-				07A3498A2805689200A9D7D0 /* CfgCheckProbFailed.tiff */,
-				07BF3AF628063A8600794155 /* CfgCheckProbFixed.tiff */,
-				07BF3AF82806507800794155 /* CfgCheckAdvFailed.tiff */,
-				07BF3AF92806507800794155 /* CfgCheckAdvFixed.tiff */,
 				073649AC281E35C700DA41F7 /* PrefsGraphics.tiff */,
-				073649AE281E393000DA41F7 /* PrefsGeneral.tiff */,
 				07E8A6652BD05698005AD41B /* ChocoboWalk1.tiff */,
 				07E8A6642BD05698005AD41B /* ChocoboWalk2.tiff */,
 			);
@@ -585,23 +561,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				507BECDD2D27E142009BE4A5 /* d3dcompiler in Resources */,
-				07A3499028056C7600A9D7D0 /* CfgCheckProblems.tiff in Resources */,
 				07E8A6662BD05698005AD41B /* ChocoboWalk2.tiff in Resources */,
-				07A3498C2805689200A9D7D0 /* CfgCheckProbFailed.tiff in Resources */,
-				508C678F29431BFF0046AA38 /* snowflake_x2.png in Resources */,
 				50A4E6F12E796A8F003BAA95 /* XOM.icon in Resources */,
 				073649AD281E35C700DA41F7 /* PrefsGraphics.tiff in Resources */,
-				07BF3AFB2806507800794155 /* CfgCheckAdvFixed.tiff in Resources */,
 				50692C8B27B3E48B00945593 /* Credits.html in Resources */,
-				07BF3AF728063A8600794155 /* CfgCheckProbFixed.tiff in Resources */,
 				50511EC92770E087003A1E9F /* Assets.xcassets in Resources */,
-				073649AF281E393000DA41F7 /* PrefsGeneral.tiff in Resources */,
-				07BF3AFA2806507800794155 /* CfgCheckAdvFailed.tiff in Resources */,
 				07B529D527D97D2B005B78BF /* Localizable.strings in Resources */,
 				07E8A6782BD0A53A005AD41B /* DISCORD_TEAM_MODEST_05.dat in Resources */,
 				07E8A6672BD05698005AD41B /* ChocoboWalk1.tiff in Resources */,
 				07E8A6772BD0A538005AD41B /* DISCORD_TEAM_WYLDFIRE_04.dat in Resources */,
-				07A3498B2805689200A9D7D0 /* CfgCheckGood.tiff in Resources */,
 				07C876DD280B7DD500CB0D8E /* FFXIV-MacDefault.cfg in Resources */,
 				07B3507329A4829C0010C1F5 /* ffxivbenchmarklauncher-Default.ini in Resources */,
 				07E8A67A2BD0AA11005AD41B /* DISCORD_TEAM_FLEET_03.dat in Resources */,

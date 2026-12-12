@@ -310,13 +310,6 @@ final class LauncherModel: ObservableObject {
         return loaded.isEmpty && !metadata.isEmpty ? nil : loaded
     }
 
-    func selectAccount(_ account: LoginCredentials) {
-        username = account.username
-        password = account.password
-        oneTimePassword = ""
-        configureOTP(force: true)
-    }
-
     func configureOTP(force: Bool = false) {
         let account = automaticOTP && !username.isEmpty ? username : nil
         guard force || account != otpUsername else { return }
@@ -325,13 +318,6 @@ final class LauncherModel: ObservableObject {
         otpUsername = account
         oneTimePassword = ""
         if let account { otp = OTP(username: account) }
-    }
-
-    func toggleAutomaticOTP(_ enabled: Bool) {
-        automaticOTP = enabled
-        Settings.usesOneTimePassword = enabled
-        if enabled && !OTP.secretStored(username: username) { sheet = .otp }
-        configureOTP()
     }
 
     func saveOTP(secret: String) {

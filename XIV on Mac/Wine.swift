@@ -55,10 +55,6 @@ enum Wine {
         runInPrefix(command, blocking, wineD3D)
     }
 
-    static func pidOf(processName: String) -> Int {
-        pidsOf(processName: processName).first ?? 0
-    }
-
     static func pidsOf(processName: String) -> [Int] {
         Array(
             String(cString: getProcessIds(processName)).split(separator: " ")
@@ -71,18 +67,6 @@ enum Wine {
 
     static func running(processName: String) -> Bool {
         pidsOf(processName: processName).count > 0
-    }
-
-    static func taskKill(pid: Int) {
-        launch(command: "taskkill /f /pid \(pid)", blocking: true)
-    }
-
-    static func taskKill(processName: String) {
-        launch(command: "taskkill /f /im \(processName)", blocking: true)
-    }
-
-    static func touchDocuments() {
-        launch(command: "cmd /c dir \"%userprofile%/My Documents\" > nul")
     }
 
     private static let msyncSettingKey = "MsyncSetting"
