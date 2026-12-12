@@ -91,3 +91,17 @@ We're grateful to the incredible contributors who made this project possible:
 [![Stars](https://img.shields.io/github/stars/marzent/XIV-on-Mac?style=social)](https://github.com/marzent/XIV-on-Mac)
 
 </div>
+
+## 致谢 / Acknowledgements
+
+XIV on Mac CN 站在下列开源项目的肩膀上。各项目许可以其仓库或随附文本为准。
+
+- **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。
+- **[goatcorp/FFXIVQuickLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（GPL-3.0）—— 登录与补丁框架上游（`XIVLauncher-CN/source`、`XIVLauncher.NativeAOT/source` 两个子模块的上游）。
+- **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支）—— 国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
+- **[ottercorp](https://github.com/ottercorp)** —— 国服协议先行者与长年维护者，本项目演进全程的对照系。
+- **[bluefissure/XIVLauncherCN](https://github.com/bluefissure/XIVLauncherCN)** —— mac 版国服启动器参考。
+- **[goatcorp/Dalamud](https://github.com/goatcorp/Dalamud)**（AGPL-3.0）与 **[ottercorp/Dalamud](https://github.com/ottercorp/Dalamud)**（[aonyx.ffxiv.wang](https://aonyx.ffxiv.wang) 分发）—— 卫月插件框架与国服 .NET 运行时分发。
+- **[3Shain/dxmt](https://github.com/3Shain/dxmt)**（DXMT）—— D3D11→Metal 转换层，随 xom wine 运行时打包。
+- **[WineHQ](https://www.winehq.org)** —— Wine 运行时（LGPL-2.1）。
+- **xdelta3**、**Serilog**、**SharpCompress** 等第三方库以各包随附许可为准。
