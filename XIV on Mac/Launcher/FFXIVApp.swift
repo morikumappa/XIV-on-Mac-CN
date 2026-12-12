@@ -116,6 +116,40 @@ public struct FFXIVApp {
         return configFileContents
     }
 
+    /// 国服专用（2026-12-12 全新安装黑屏根因）：启动前预置 FFXIV.cfg。
+    /// 上游只在 FirstAid 里建 cfg，且目录指向 Documents（国际服路径）；
+    /// 国服客户端读 game/My Games 下的 cfg，全新安装首启（无 cfg）会卡死在角色加载前。
+    /// 内容 = bundle 的 MacDefault（保留上游「Mac 图形默认值」的意图）+ 两处国服化：
+    ///   Language/Region → 4（国服区服标识）；
+    ///   CutsceneMovieOpening → 1（跳过开场 CG）——国服基础游戏 CG 是 WMV/ASF 封装
+    ///   （movie/ffxiv/00000~00003.dat，文件头为标准 ASF GUID），wine 下走 Windows WMV
+    ///   解码链必挂起，实测跳过即恢复正常（资料片 CG 是标准 Bink2 不受影响）。
+    /// 已有 cfg（含用户自己的）一律不动。
+    static func provisionCnCfgIfMissing() {
+        let cfgURL = FFXIVApp.configURL
+        if Util.pathExists(path: cfgURL) { return }
+        createConfigDirectory()
+        guard let defaultCfgURL = Bundle.main.url(
+            forResource: "FFXIV-MacDefault", withExtension: "cfg")
+        else {
+            Log.error("Cfg: bundle 里找不到 FFXIV-MacDefault.cfg，跳过国服预置")
+            return
+        }
+        do {
+            var content = try String(contentsOf: defaultCfgURL, encoding: .utf8)
+            content = content
+                .replacingOccurrences(of: "Language\t0", with: "Language\t4")
+                .replacingOccurrences(of: "Region\t0", with: "Region\t4")
+                .replacingOccurrences(of: "CutsceneMovieOpening\t0",
+                                      with: "CutsceneMovieOpening\t1")
+            try content.write(to: cfgURL, atomically: true, encoding: .utf8)
+            Log.information(
+                "Cfg: 国服预置 FFXIV.cfg（Language/Region=4, CutsceneMovieOpening=1）→ \(cfgURL.path)")
+        } catch {
+            Log.error("Cfg: 国服预置 FFXIV.cfg 失败: \(error.localizedDescription)")
+        }
+    }
+
     static func resetConfiguration() throws {
         let xomConfigBackupURL = FFXIVApp.configURL.deletingLastPathComponent()
             .appendingPathComponent("FFXIV.cfg.XOMBackup")

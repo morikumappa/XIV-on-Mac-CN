@@ -45,7 +45,8 @@ public enum Settings {
     }
 
     private static let gamePathKey = "GamePath"
-    static let defaultGameLoc = Util.applicationSupport.appendingPathComponent(
+    /// CN：全新安装默认目录跟随应用名（XIV on Mac CN/ffxiv），不再挂在 xom 时代的 App Support 根下
+    static let defaultGameLoc = Util.applicationSupportCN.appendingPathComponent(
         "ffxiv")
     static var gamePath: URL {
         get {
@@ -69,10 +70,18 @@ public enum Settings {
         .appendingPathComponent("ffxivConfig")
     static var gameConfigPath: URL {
         get {
-            URL(
-                fileURLWithPath: Util.getSetting(
-                    settingKey: gameConfigPathKey,
-                    defaultValue: defaultGameConfigLoc.path))
+            // 国服客户端不往「文档\My Games」写配置和形象存档，而是写在游戏安装目录的
+            // game/My Games/FINAL FANTASY XIV - A Realm Reborn/ 下（2026-12-12 实测，
+            // FFXIV_CHARA_*.dat 全在那里，App Support 旧目录只有启动器自建的死文件）。
+            // getSetting 会把旧默认值固化进 UserDefaults，所以只有用户真正自定义过
+            // （存储值不等于旧默认）才尊重存储值，否则一律从 gamePath 推导国服真实路径。
+            let stored = UserDefaults.standard.string(forKey: gameConfigPathKey)
+            if stored == nil || stored == defaultGameConfigLoc.path {
+                return gamePath.appendingPathComponent(
+                    "game/My Games/FINAL FANTASY XIV - A Realm Reborn",
+                    isDirectory: true)
+            }
+            return URL(fileURLWithPath: stored!)
         }
         set {
             UserDefaults.standard.set(newValue.path, forKey: gameConfigPathKey)

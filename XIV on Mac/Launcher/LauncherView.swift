@@ -49,6 +49,7 @@ struct LauncherView: View {
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .installer: InstallerView(onComplete: model.finishInstallation)
+            case .sdoInstall: SdoInstallView(model: model)
             case .otp:
                 OTPSetupView(username: model.username, save: model.saveOTP)
             case .rosetta: rosettaSheet

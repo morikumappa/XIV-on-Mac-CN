@@ -279,12 +279,24 @@ enum Benchmark {
     // The Benchmark's region is not a language. That would be far too logical, so instead
     // it uses its own mapping. Decompilation of the official Benchmark launcher revealed:
     // 1 = Japan, 2 = North America, 3 = Europe, 4 = China, 5 = Korea
-    private static var benchmarkRegion: Int {
+    private static func benchmarkRegion(_ version: BenchmarkVersion) -> Int {
+        // The CN release of the Evercold benchmark is localized: decompiling its official
+        // launcher shows CHINA_CHINESE maps to LANGUAGE=4, REGION=4 (AppLanguage.CHINESE = 4).
+        // The international benches only ship ja/en/de/fr, so they use Settings.language.
+        if version == .evercold { return 4 }
         switch Settings.language {
         case .japanese: return 1
         case .english: return 2
         case .german, .french: return 3
         }
+    }
+
+    // Same decompilation: AppLanguage is NONE=-1, JAPANESE=0, ENGLISH=1, GERMAN=2,
+    // FRENCH=3, CHINESE=4, KOREAN=5, and the launcher stores the enum value as the
+    // INI/CLI LANGUAGE value directly. CN Evercold users get the Chinese UI.
+    private static func benchmarkLanguage(_ version: BenchmarkVersion) -> Int {
+        if version == .evercold { return 4 }
+        return Int(Settings.language.rawValue)
     }
 
     public static func launchFrom(
@@ -354,9 +366,9 @@ enum Benchmark {
             // The language must also be set here. When it is missing, Evercold falls back to Japanese,
             // even if SYS.Language is passed on the command line.
             evnSection.setValue(
-                key: "LANGUAGE", value: String(Settings.language.rawValue))
+                key: "LANGUAGE", value: String(benchmarkLanguage(version)))
             evnSection.setValue(
-                key: "REGION", value: String(benchmarkRegion))
+                key: "REGION", value: String(benchmarkRegion(version)))
         }
 
         if options.mode == .benchmark {
@@ -386,8 +398,8 @@ enum Benchmark {
         try modifiedINIContents.write(
             to: iniFilePath, atomically: true, encoding: .utf8)
         var finalArgs = args
-        finalArgs.append("SYS.Language=\(Settings.language.rawValue)")
-        finalArgs.append("SYS.Region=\(benchmarkRegion)")
+        finalArgs.append("SYS.Language=\(benchmarkLanguage(version))")
+        finalArgs.append("SYS.Region=\(benchmarkRegion(version))")
         finalArgs.append("SYS.ScreenMode=\(screenMode)")
         finalArgs.append("SYS.ScreenWidth=\(screenWidth)")
         finalArgs.append("SYS.ScreenHeight=\(screenHeight)")

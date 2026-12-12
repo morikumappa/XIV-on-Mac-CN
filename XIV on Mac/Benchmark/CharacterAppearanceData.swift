@@ -198,13 +198,12 @@ struct CharacterDataSlot: Identifiable, Comparable {
                 if let characterData: Data = try? fileHandle.read(
                     upToCount: 212)  // Files are only 212 bytes total.
                 {
-                    var characterName: String = ""
-                    for oneByte in characterData {
-                        if oneByte == 0 { break }
-                        characterName.append(String(UnicodeScalar(oneByte)))
-                    }
+                    // The name/comment is NUL-terminated UTF-8. The CN client writes Chinese
+                    // names here, so byte-wise Latin-1 decoding garbled them; UTF-8 decoding
+                    // keeps the ASCII names the international client writes intact as well.
+                    let nameBytes = characterData.prefix { $0 != 0 }
                     // Names in these files are optional so it might be blank.
-                    name = characterName
+                    name = String(decoding: nameBytes, as: UTF8.self)
                 }
             }
         }

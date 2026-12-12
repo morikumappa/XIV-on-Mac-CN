@@ -8,6 +8,7 @@
 
 import Foundation
 import os
+import SeeURL
 import KeychainAccess
 import XIVLauncher
 
@@ -307,17 +308,43 @@ enum SdoBridge {
     }
 
     static func repairFiles() throws -> SdoRepairOutcome {
-        sdoLog.notice("repairFiles → path=\(Settings.gamePath.path)")
-        let payload = read(tryGameRepairFiles(Settings.gamePath.path))
+        // 文件级并发数：UserDefaults "SDORepairConcurrency" 显式设置优先；
+        // 未设置时对齐官方 GameInstaller 的 Clamp(CPU 核数, 8, 16)。
+        // 下载器内部另有全局连接闸门（8）与 >256MB 文件的 Range 分段（≤8 段/文件）
+        setDownloadSpeedLimit()
+        let configured = UserDefaults.standard.integer(forKey: "SDORepairConcurrency")
+        let concurrent: Int32
+        if configured > 0 {
+            concurrent = Int32(configured)
+        } else {
+            concurrent = Int32(max(8, min(16, ProcessInfo.processInfo.processorCount)))
+        }
+        sdoLog.notice("repairFiles → path=\(Settings.gamePath.path) concurrent=\(concurrent)")
+        let payload = read(tryGameRepairFiles(Settings.gamePath.path, concurrent))
         do { let r = try call(payload, as: SdoRepairOutcome.self)
             sdoLog.notice("repairFiles → State=\(r.State, privacy: .public) repaired=\(r.Repaired) failed=\(r.Failed) bytes=\(r.TotalBytes)")
             return r
         } catch { logPayload(payload, ok: false); throw error }
     }
 
+    /// 把 Swift 设置页的「限制下载速度」（HTTPClient.maxSpeed，MB/s，0=不限）注入 C# 下载器。
+    /// 原先该设置只作用于 xom 自己的 cURL 下载路径，V3 修复/全量下载不走那条路
+    static func setDownloadSpeedLimit() {
+        let payload = read(tryGameSetDownloadSpeedLimit(HTTPClient.maxSpeed))
+        _ = try? call(payload, as: SdoCancelOutcome.self)
+    }
+
     static func repairProgress() -> SdoRepairProgressOutcome? {
         let payload = read(tryGameRepairProgress())
         return try? call(payload, as: SdoRepairProgressOutcome.self)
+    }
+
+    /// 取消进行中的修复/全量下载（全新安装导引）：repairFiles 会以 State="cancelled" 快速返回
+    static func repairCancel() throws {
+        let payload = read(tryGameRepairCancel())
+        do { _ = try call(payload, as: SdoCancelOutcome.self)
+            sdoLog.notice("repairCancel → ok")
+        } catch { logPayload(payload, ok: false); throw error }
     }
 
     static func v3CheckUpdate() throws -> SdoV3PlanOutcome {

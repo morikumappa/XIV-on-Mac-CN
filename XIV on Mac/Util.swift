@@ -21,6 +21,10 @@ enum Util {
     static let applicationSupport = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask
     ).last!.appendingPathComponent("XIV on Mac")
+    /// CN：跟随应用名的国服数据根目录（C# 桥接侧设备指纹已在此目录，Swift 侧全新安装默认目录与其对齐）
+    static let applicationSupportCN = FileManager.default.urls(
+        for: .applicationSupportDirectory, in: .userDomainMask
+    ).last!.appendingPathComponent("XIV on Mac CN")
     static let cache = applicationSupport.appendingPathComponent("cache")
     static let appleReceiptsPath = URL(
         fileURLWithPath: "/Library/Apple/System/Library/Receipts/")

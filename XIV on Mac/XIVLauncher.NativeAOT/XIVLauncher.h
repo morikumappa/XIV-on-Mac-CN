@@ -36,11 +36,19 @@ const char *tryDalamudStatus(void);
 const char *tryGameIntegrityCheck(const char *gamePath, bool deep);
 
 /* CN 按清单修复（V3）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。阻塞式，进度用 tryGameRepairProgress 轮询。
-   返回 {"State":"ok|partial|failed","Repaired":n,"Failed":n,"TotalBytes":n,"Details":[{"Path":…,"Status":"replaced|failed","Size":n}]} */
-const char *tryGameRepairFiles(const char *gamePath);
+   concurrentCount = 文件级并发数（下载器内部另有全局连接闸门封顶）。
+   返回 {"State":"ok|partial|failed|cancelled","Repaired":n,"Failed":n,"TotalBytes":n,"Details":[{"Path":…,"Status":"replaced|failed","Size":n}]} */
+const char *tryGameRepairFiles(const char *gamePath, int concurrentCount);
 
 /* CN 修复进度轮询：{"Done":n,"Total":n}（字节） */
 const char *tryGameRepairProgress(void);
+
+/* CN 取消修复/全量下载（全新安装导引用）：进行中的连接尽快中断，已替换文件保留（幂等续传）。
+   tryGameRepairFiles 返回 {"State":"cancelled",...}。返回 {"Ok":true} */
+const char *tryGameRepairCancel(void);
+
+/* CN 设置全局下载限速（MB/s，0=不限）：作用于 V3 修复/全量下载的全部连接。返回 {"Ok":true} */
+const char *tryGameSetDownloadSpeedLimit(double mbPerSec);
 
 /* CN V3 版本检查（AtmoOmen 架构）：ver2.dat 版本图 → 更新计划或 up-to-date。
    返回 {"State":"up-to-date|needs-update","CurrentVersion":…,"TargetVersion":…,"Packages":[{"Name":…,"From":…,"To":…,"VersionView":…}]} */

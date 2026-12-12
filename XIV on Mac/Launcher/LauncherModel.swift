@@ -13,8 +13,53 @@ import SwiftUI
 final class LauncherModel: ObservableObject {
     enum Phase { case preparing, ready, login, patching, repairing, playing }
     enum Sheet: String, Identifiable {
-        case installer, otp, rosetta
+        case installer, otp, rosetta, sdoInstall
         var id: String { rawValue }
+    }
+
+    /// CN 未安装判定：game/ffxiv_dx11.exe 与 ffxivgame.ver 任一缺失即视为未安装。
+    /// 后者防灰区——全量下载中断在 dx11 已下、ver 未下的时刻，只查 dx11 会误判「已安装」，
+    /// 然后 V3 读不到 ver 直接报错；判未安装走安装导引，修复通道幂等，好文件自动跳过。
+    /// 完整性（损坏文件）是另一层：integrityCheck/V3 修复，入口在菜单，不在启动链路。
+    static func cnGameInstalled(at root: URL) -> Bool {
+        FileManager.default.fileExists(
+            atPath: root.appendingPathComponent("game/ffxiv_dx11.exe").path)
+            && FileManager.default.fileExists(
+                atPath: root.appendingPathComponent("game/ffxivgame.ver").path)
+    }
+
+    /// 国服专用：补装 SDO 登录 SDK。V3 清单只覆盖 game\，sdo/ 是官方启动器 boot 阶段
+    /// 铺设的，缺了它登录直接失败（2026-12-12 全新安装实测）。经 atime+PE 导入表+
+    /// 真机二分定稿：游戏只需 2 个自包含入口 DLL（仅依赖系统库），SDO 登录器 GUI 全家桶
+    /// （皮肤/Duilib/网页资源等 700+ 文件）游戏根本不碰。
+    /// 内容来自 CNAssets/sdo-cn.zip（官方 sdo 目录原样提取，剔除运行日志与 .DS_Store）。
+    /// 幂等：入口 DLL 存在即跳过，不覆盖用户/游戏更新的文件。
+    static func provisionSdoDirIfMissing() {
+        let sdoDir = Settings.gamePath.appendingPathComponent("sdo")
+        let marker = sdoDir.appendingPathComponent("sdologin/sdologinentry64.dll")
+        if FileManager.default.fileExists(atPath: marker.path) { return }
+        guard let zipURL = Bundle.main.url(
+            forResource: "sdo-cn", withExtension: "zip", subdirectory: "CNAssets")
+        else {
+            CNLog.sdo.error("sdo 预置：bundle 里找不到 CNAssets/sdo-cn.zip")
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: Settings.gamePath, withIntermediateDirectories: true)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-x", "-k", zipURL.path, Settings.gamePath.path]
+            try p.run()
+            p.waitUntilExit()
+            if p.terminationStatus == 0 {
+                CNLog.sdo.notice("sdo 预置：已解压 SDO 登录 SDK → \(sdoDir.path)")
+            } else {
+                CNLog.sdo.error("sdo 预置：ditto 解压失败 exit=\(p.terminationStatus)")
+            }
+        } catch {
+            CNLog.sdo.error("sdo 预置失败: \(error.localizedDescription)")
+        }
     }
 
     @Published var username = "" {
@@ -616,6 +661,8 @@ final class LauncherModel: ObservableObject {
         let polling = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { break }
+                // 每个轮询周期同步一次限速设置（修复中改设置约 250ms 内生效）
+                SdoBridge.setDownloadSpeedLimit()
                 if let p = SdoBridge.repairProgress(), p.Total > 0 {
                     let fraction = min(1, max(0, Double(p.Done) / Double(p.Total)))
                     let text =
@@ -785,6 +832,17 @@ final class LauncherModel: ObservableObject {
             State: "Ok", SndaId: session.sndaId, SessionId: "",
             QuickLoginSecret: session.quickLoginSecret, Tgt: session.tgt,
             Guid: session.guid, InputUserId: session.username)
+        // 全新安装导引：判定为未安装时弹国服安装向导（SdoInstallView，
+        // V3 全量下载），对齐上游 login() 的 FFXIVLoginError.noInstall → InstallerView
+        if !Self.cnGameInstalled(at: Settings.gamePath) {
+            CNLog.sdo.notice("startGame → 未安装游戏，弹出全新安装导引")
+            sheet = .sdoInstall
+            return
+        }
+        // 国服专用：SDO 登录 SDK（sdo/，缺失登录直接失败）与 FFXIV.cfg（全新安装
+        // 首启无 cfg 会卡死在角色加载前）都在启动前幂等预置
+        Self.provisionSdoDirIfMissing()
+        FFXIVApp.provisionCnCfgIfMissing()
         sdoGameRunning = true
         phase = .login
         status = "正在检查游戏更新…"
