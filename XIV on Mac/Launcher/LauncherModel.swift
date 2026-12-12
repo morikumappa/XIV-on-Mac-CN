@@ -659,14 +659,46 @@ final class LauncherModel: ObservableObject {
         phase = .repairing
         status = "正在修复游戏文件…"
         let polling = Task { [weak self] in
+            // 速度采样：同 SdoInstallView 下载区——瞬时速率 EMA（α=0.25）平滑，时间常数约 1s，
+            // 改限速后新速率也 ~1s 内跟上；ETA 分钟粒度防跳动
+            var lastSample: (bytes: Int64, time: Date)?
+            var emaSpeed: Double = 0
+            var speedPerSec: Int64 = 0
             while !Task.isCancelled {
                 guard let self else { break }
                 // 每个轮询周期同步一次限速设置（修复中改设置约 250ms 内生效）
                 SdoBridge.setDownloadSpeedLimit()
                 if let p = SdoBridge.repairProgress(), p.Total > 0 {
                     let fraction = min(1, max(0, Double(p.Done) / Double(p.Total)))
-                    let text =
+                    var text =
                         "正在修复游戏文件 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                    let now = Date()
+                    if let s = lastSample {
+                        let dt = now.timeIntervalSince(s.time)
+                        if dt > 0.1 {
+                            let instant = Double(p.Done - s.bytes) / dt
+                            emaSpeed =
+                                emaSpeed <= 0
+                                ? instant : emaSpeed * 0.75 + instant * 0.25
+                            speedPerSec = max(0, Int64(emaSpeed))
+                            lastSample = (p.Done, now)
+                        }
+                    } else {
+                        lastSample = (p.Done, now)
+                    }
+                    if speedPerSec > 0 {
+                        text += "，\(ByteCountFormatter.string(fromByteCount: speedPerSec, countStyle: .file))/秒"
+                        let remaining = max(0, p.Total - p.Done)
+                        let minutes = Int((Double(remaining) / Double(speedPerSec) / 60).rounded())
+                        if minutes >= 60 {
+                            let h = minutes / 60, m = minutes % 60
+                            text += m > 0 ? "，约 \(h) 小时 \(m) 分钟" : "，约 \(h) 小时"
+                        } else if minutes >= 1 {
+                            text += "，约 \(minutes) 分钟"
+                        } else {
+                            text += "，不足 1 分钟"
+                        }
+                    }
                     await MainActor.run {
                         self.repairer.cnSet(status: text, file: "", progress: fraction)
                         self.status = text
