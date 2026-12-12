@@ -8,6 +8,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import XIVLauncher
 
 @MainActor
 final class LauncherModel: ObservableObject {
@@ -901,7 +902,11 @@ final class LauncherModel: ObservableObject {
                 status = "正在启动游戏…"
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
-                guard result.Pid > 0 else {
+                // C# 侧等不到游戏窗口时返回 0：进程可能还在起。原先这里直接 return，状态栏写
+                // 「游戏已启动」却不计数不监控——游戏真在跑时两个退出相关设置和状态栏都会失灵
+                let launchedPid = result.Pid > 0 ? Int32(clamping: result.Pid) : nil
+                let fallbackPids = launchedPid == nil ? await waitForGamePids() : []
+                guard launchedPid != nil || !fallbackPids.isEmpty else {
                     status = "游戏已启动"
                     return
                 }
@@ -909,8 +914,14 @@ final class LauncherModel: ObservableObject {
                 launched = true
                 status = "游戏运行中"
                 phase = .playing
-                runningGames += 1
-                Task { await sdoMonitor(pid: Int32(clamping: result.Pid)) }
+                if let launchedPid {
+                    runningGames += 1
+                    Task { await sdoMonitor(pid: launchedPid, waitsForExitCode: true) }
+                }
+                for pid in fallbackPids {
+                    runningGames += 1
+                    Task { await sdoMonitor(pid: pid, waitsForExitCode: false) }
+                }
             } catch let error as SdoError {
                 CNLog.sdo.error("startGame 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("启动失败", error.message)
@@ -923,16 +934,48 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    /// CN：按 PID 轮询游戏进程存活，退出后回 idle（对应上游 monitor(process)）
-    /// 注意铁律①：wine 主进程存活不代表游戏活着，这里只负责收状态，不判崩溃
-    private func sdoMonitor(pid: Int32) async {
-        while !Task.isCancelled {
+    /// C# 侧没拿到 PID 时的兜底：按进程名找 ffxiv_dx11.exe
+    /// Wine.pidsOf 给的是 Wine 内部 PID，必须换算成 Unix PID 才能 kill（换算失败返回 0，滤掉）
+    private func waitForGamePids(timeout: TimeInterval = 30) async -> [Int32] {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let winePids =
+                try? await backgroundWork { Wine.pidsOf(processName: "ffxiv_dx11.exe") }
+            let pids = (winePids ?? []).map { Wine.convertToUnixPidFrom(winePid: $0) }
+                .filter { $0 > 0 }
+            if !pids.isEmpty { return pids }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
-            if kill(pid, 0) != 0 { break }
         }
-        await MainActor.run {
-            runningGames = max(0, runningGames - 1)
-            if !isBusy { restoreIdle() }
+        return []
+    }
+
+    /// CN：等游戏进程退出（对应上游 monitor(process)）
+    /// 注意铁律①：wine 主进程存活不代表游戏活着，这里只负责收状态，不判崩溃
+    private func sdoMonitor(pid: Int32, waitsForExitCode: Bool) async {
+        var exitCode: Int32?
+        if waitsForExitCode {
+            // getExitCode 内部是 Process.WaitForExit：阻塞到进程退出并回收子进程，所以必须趁进程还在时调用
+            // （进程没了再调只会拿到 -42069/-69 哨兵值）。它同时解决了 kill(pid,0) 轮询的盲区：
+            // 没人 waitpid 的子进程退出后仍是僵尸，kill 一直返回 0，轮询永远等不到退出
+            exitCode = try? await backgroundWork { getExitCode(pid) }
+        }
+        while !Task.isCancelled {
+            if kill(pid, 0) != 0 { break }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        gameExited(exitCode: exitCode)
+    }
+
+    /// 游戏退出后的收尾：计数、恢复状态、两个设置开关（原先国服路径上完全没生效）
+    private func gameExited(exitCode: Int32?) {
+        runningGames = max(0, runningGames - 1)
+        if !isBusy { restoreIdle() }
+        // C# 侧出异常时返回 -42069/-69 哨兵值，负数一律当「拿不到退出码」，不误报启动失败
+        if let exitCode, exitCode > 0, Settings.nonZeroExitError {
+            NSApp.unhide(nil)
+            notice = AppNotice("GAME_START_FAILURE", "GAME_START_FAILURE_INFORMATIONAL")
+        } else if Settings.exitWithGame && runningGames == 0 && !isBusy {
+            Util.quit()
         }
     }
 
