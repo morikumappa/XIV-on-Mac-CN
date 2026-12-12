@@ -105,6 +105,12 @@ struct SdoInstallView: View {
             if case .success(let url) = result { targetDir = url }
             planText = nil
         }
+        .interactiveDismissDisabled(running)
+        .onDisappear {
+            // 导引被关掉时不能让 110GB 下载变成没有取消入口的孤儿任务
+            pollTask?.cancel()
+            if running { try? SdoBridge.repairCancel() }
+        }
     }
 
     private func cancelInstall() {

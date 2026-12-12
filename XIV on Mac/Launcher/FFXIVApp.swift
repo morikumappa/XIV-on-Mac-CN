@@ -8,8 +8,11 @@
 import Foundation
 
 public struct FFXIVApp {
-    static let configURL = Settings.gameConfigPath.appendingPathComponent(
-        "FFXIV.cfg")
+    /// CN：gameConfigPath 由可变的 gamePath 推导，用 static let 会在首次访问后冻结到旧目录，
+    /// 换游戏目录后 cfg 预置会写错位置（黑屏复发），所以每次重新求值
+    static var configURL: URL {
+        Settings.gameConfigPath.appendingPathComponent("FFXIV.cfg")
+    }
     static let seConfigURL = Util.userHome.appendingPathComponent(
         "/Documents/My Games/FINAL FANTASY XIV - A Realm Reborn/",
         isDirectory: true)

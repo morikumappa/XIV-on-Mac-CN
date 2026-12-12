@@ -168,13 +168,13 @@ final class LauncherModel: ObservableObject {
         let saved = try? await backgroundWork {
             (Settings.credentials, LoginCredentials.accounts,
              SdoCredentials.currentSession()?.username,
-             SdoCredentials.loadSavedAccount())
+             SdoCredentials.rememberedAccount())
         }
         username = saved?.0?.username ?? ""
         password = saved?.0?.password ?? ""
         accounts = saved?.1 ?? []
         sdoSessionUsername = saved?.2
-        sdoAccount = saved?.3?.account ?? ""
+        sdoAccount = saved?.3 ?? ""
         sdoPassword = ""
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
         sdoSessionAccounts =
@@ -509,15 +509,30 @@ final class LauncherModel: ObservableObject {
 
     /// 三条登录路径（账密/扫码/一键登录）统一成功处理：凭据+会话进 Keychain、关 sheet、notice
     /// 「保存登录状态」关闭时只留内存会话（本次可启动游戏，重启后回未登录态）
-    func sdoSessionSuccess(_ outcome: SdoLoginOutcome, savedPassword: String = "") {
+    func sdoSessionSuccess(_ outcome: SdoLoginOutcome) {
+        // 后端非成功态（NoService/NoTerms/NoLogin/NeedsPatch*）时 OAuthLogin 为 null，
+        // 所有字段是空串但 JSON 形状合法，不校验就会把空会话当登录成功写进钥匙串
+        guard outcome.State.caseInsensitiveCompare("Ok") == .orderedSame,
+            !outcome.SndaId.isEmpty, !outcome.Tgt.isEmpty
+        else {
+            CNLog.sdo.error(
+                "login 结果不可用：State=\(outcome.State, privacy: .public)")
+            notice = AppNotice(
+                "国服登录失败", "登录未完成（状态：\(outcome.State)），请重试")
+            status = "国服登录失败"
+            return
+        }
         let account = outcome.InputUserId.isEmpty ? outcome.SndaId : outcome.InputUserId
         let session = SdoLoginSession(
             username: account, sndaId: outcome.SndaId, tgt: outcome.Tgt,
             quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid)
         if sdoKeepLogin {
-            SdoCredentials.save(account: account, password: savedPassword)
+            SdoCredentials.save(account: account)
             SdoCredentials.saveSession(session)
         } else {
+            // 钥匙串里可能还留着上次保存的会话；不清掉的话 sdoStartGame 优先读钥匙串，
+            // 会拿旧账号的会话去启动
+            SdoCredentials.deleteCurrentSession()
             sdoActiveSession = session
         }
         status = "国服登录成功"
@@ -601,8 +616,6 @@ final class LauncherModel: ObservableObject {
         sdoLogin(account: sdoAccount, password: sdoPassword, otp: nil)
     }
 
-    /// P8-B：「填充已保存密码」——密码不自动预填（避免静密锁账号存下一次一换的动态密码），
-    /// 由用户点击时从钥匙串按需读入
     /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
     /// 登录期间 phase = .login（与 xom 国际服主按钮一致：面板出转圈，成功/失败回 ready）
     func sdoLogin(account: String, password: String, otp: String?) {
@@ -623,7 +636,7 @@ final class LauncherModel: ObservableObject {
                         account: trimmed, password: password,
                         otp: (otp?.isEmpty ?? true) ? nil : otp)
                 }
-                sdoSessionSuccess(outcome, savedPassword: password)
+                sdoSessionSuccess(outcome)
             } catch let error as SdoError {
                 CNLog.sdo.error("login 失败（SdoError）：\(error.message, privacy: .public)")
                 notice = AppNotice("国服登录失败", error.message)

@@ -186,9 +186,10 @@ enum SdoBridge {
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
+            // 不把 payload 原文塞进错误消息：登录返回里的 tgt/sessionId 是等价凭据，
+            // 解码失败时原文会同时出现在界面提示和日志里
             throw SdoError(
-                message: localized(
-                    "返回了无法识别的数据格式：\(payload.prefix(200))"))
+                message: localized("返回了无法识别的数据格式（\(type)）"))
         }
     }
 
@@ -197,18 +198,20 @@ enum SdoBridge {
         return String(cString: cString)
     }
 
-    /// 联调日志：错误 payload 全文、成功 payload 只打结构摘要（不打 token 值）
+    /// 联调日志：payload 只打结构摘要（字段名 + 值长度），成功失败都不打值本身——
+    /// 登录/启动游戏的返回里有 tgt/sessionId 等价凭据，解码失败时全文落日志等于泄漏。
+    /// 失败原因由调用方按 error.message 记录，不依赖这里。
     private static func logPayload(_ payload: String, ok: Bool) {
+        let fields = payload.split(separator: ",").map { part -> String in
+            guard let i = part.firstIndex(of: ":") else { return String(part) }
+            let value = part[part.index(after: i)...].trimmingCharacters(in: .init(charactersIn: "\" }"))
+            let key = part[..<i].trimmingCharacters(in: .init(charactersIn: "\" "))
+            return value.isEmpty ? String(key) : "\(key):<len \(value.count)>"
+        }
         if ok {
-            let fields = payload.split(separator: ",").map { part -> String in
-                guard let i = part.firstIndex(of: ":") else { return String(part) }
-                let value = part[part.index(after: i)...].trimmingCharacters(in: .init(charactersIn: "\" }"))
-                let key = part[..<i].trimmingCharacters(in: .init(charactersIn: "\" "))
-                return value.isEmpty ? String(key) : "\(key):<len \(value.count)>"
-            }
             sdoLog.notice("sdo ok → \(fields.joined(separator: ", "), privacy: .public)")
         } else {
-            sdoLog.error("sdo err → \(payload, privacy: .public)")
+            sdoLog.error("sdo err → \(fields.joined(separator: ", "), privacy: .public)")
         }
     }
 
@@ -381,19 +384,13 @@ enum SdoCredentials {
     /// Keychain service 用 cas.sdo.com（§4.3/§6.3），与国际服 square-enix 的存储隔离
     private static let keychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
 
-    static func loadSavedAccount() -> (account: String, password: String)? {
-        guard let account = keychain["account"], let password = keychain["password-\(account)"] else {
-            return nil
-        }
-        return (account, password)
+    /// 上次登录用的账号名（只记名，不记密码）
+    static func rememberedAccount() -> String? {
+        keychain["account"]
     }
 
-    static func save(account: String, password: String) {
+    static func save(account: String) {
         keychain["account"] = account
-        // 扫码/推送登录没有密码输入；静密锁账号的动态密码一次一换，空密码只记账号
-        if !password.isEmpty {
-            keychain["password-\(account)"] = password
-        }
     }
 
     static func saveSession(_ session: SdoLoginSession) {
@@ -460,7 +457,8 @@ enum SdoCredentials {
         return wasCurrent
     }
 
-    /// 删除用户名记忆（记名 + 已存密码），不动登录会话——未登录态下拉的管理入口
+    /// 删除用户名记忆，不动登录会话——未登录态下拉的管理入口。
+    /// 旧版本会把密码写进 password-<账号>，这里顺手清掉历史遗留条目。
     static func removeRememberedAccount(_ username: String) {
         var list = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
         list.removeAll { $0 == username }

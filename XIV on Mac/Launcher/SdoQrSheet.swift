@@ -68,7 +68,8 @@ struct SdoQrLoginView: View {
                 Button("刷新二维码") { restart() }
                     .buttonStyle(.link)
                     .font(.caption)
-                    .opacity(phase == .showing ? 1 : 0)
+                    // 出错时也留入口：取二维码失败会停在 .loading，只有转圈没有任何可点的按钮
+                    .opacity(phase == .showing || errorText != nil ? 1 : 0)
             }
         }
         .frame(height: SdoPanelMetrics.modeContentHeight, alignment: .top)
@@ -83,13 +84,20 @@ struct SdoQrLoginView: View {
         errorText = nil
         phase = .loading
         pollTask?.cancel()
+        // 旧二维码会话要显式通知后端清掉：只取消轮询任务的话后端会话会挂到 300s 超时
+        if let handle { SdoBridge.qrLoginCancel(handle: handle) }
+        handle = nil
         pollTask = Task { await run() }
     }
 
     private func run() async {
         do {
             let start = try await backgroundWork { try SdoBridge.qrLoginStart() }
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                // 面板已关闭/已刷新：刚建的后端会话没人接管，立刻撤掉
+                SdoBridge.qrLoginCancel(handle: start.Handle)
+                return
+            }
             handle = start.Handle
             if let image = NSImage(data: Data(base64Encoded: start.QrPngBase64) ?? Data()) {
                 qrImage = image

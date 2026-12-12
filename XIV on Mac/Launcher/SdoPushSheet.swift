@@ -160,19 +160,28 @@ struct SdoPushLoginView: View {
         serialNum = nil
         running = true
         pollTask?.cancel()
+        // 上一笔失败/超时的推送会话要显式撤掉，否则会在后端挂到 30s 超时
+        if let handle { SdoBridge.pushLoginCancel(handle: handle) }
+        handle = nil
         pollTask = Task { await run(account: trimmed) }
     }
 
     private func run(account: String) async {
         do {
             let start = try await backgroundWork { try SdoBridge.pushLoginStart(account: account) }
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                // 面板已关闭/已重发：刚建的后端会话没人接管，立刻撤掉
+                SdoBridge.pushLoginCancel(handle: start.Handle)
+                return
+            }
             handle = start.Handle
             serialNum = start.SerialNum
             try await pollLoop(handle: start.Handle)
         } catch {
             if !Task.isCancelled {
                 errorText = error.localizedDescription
+                // 回到输入态：serialNum 非 nil 时面板只有「等待确认」那套排版，没有可点的按钮
+                serialNum = nil
                 running = false
             }
         }
@@ -188,6 +197,7 @@ struct SdoPushLoginView: View {
                     model.sdoSessionSuccess(outcome)
                 } else {
                     errorText = "返回数据异常（ok 但缺登录字段）"
+                    serialNum = nil
                 }
                 running = false
                 return
