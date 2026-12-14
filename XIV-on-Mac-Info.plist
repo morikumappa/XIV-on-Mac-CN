@@ -2,11 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- 国际服更新通道已切断（2026-12-13）：上游 appcast 与公钥一律不随包分发。
+	     国服更新方式定下来之前不启用 Sparkle；接入时在这里补回国服自己的源与公钥。 -->
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
-	<key>SUFeedURL</key>
-	<string>https://softwareupdate.xivmac.com/sites/default/files/update_data/xivonmac_appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>bIfpzHYfcNKzabG5e14h/Y6dX4/u3zF2hMSQec7e5JA=</string>
+	<false/>
 </dict>
 </plist>
