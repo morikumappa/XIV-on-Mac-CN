@@ -84,7 +84,6 @@ xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration D
 
 - 依赖 Xcode 与 .NET 8 SDK（`~/.dotnet`，构建阶段会自动 `dotnet publish` NativeAOT 登录内核）。
 - wine 运行时（392 MB）不随仓库分发，需从 xom 包获取后放入 `XIV on Mac/wine/`。
-- 详细的架构、协议逆向与开发计划见《XIV-on-Mac-CN 开发计划》。
 
 ---
 
