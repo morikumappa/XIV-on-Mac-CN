@@ -70,7 +70,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 
 ## 已知问题
 
-见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
+见 [Issues 区的已知问题清单](https://github.com/morikumappa/XIV-on-Mac-CN/issues)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
 
 ---
 
