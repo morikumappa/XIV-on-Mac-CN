@@ -26,7 +26,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 - 本项目为**社区非官方工具**，与 Square Enix、盛趣游戏（SDO）无任何关联。
 - 登录与游玩需要**已购买并激活的国服账号**；游戏本体为国服官方客户端，本工具不修改游戏数据。
 - 请支持正版。使用第三方启动器产生的账号风险自负。
-- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](KNOWN-ISSUES.md)。
+- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](#已知问题)。
 
 ---
 
@@ -64,7 +64,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 3. 首次启动会进入安装导引：选择安装方式 → 自动下载国服客户端 → 登录进游戏。
 4. 数据目录独立于国际服工具（`~/Library/Application Support/XIV on Mac CN/`），两者可共存。
 
-升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](KNOWN-ISSUES.md)。
+升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。
 
 ---
 
