@@ -133,11 +133,11 @@ struct SdoInstallView: View {
                 // V3 修复导出要求目录存在；清单路径 game\ 前缀对应本地 <gamePath>/game/
                 try FileManager.default.createDirectory(
                     atPath: targetDir.path, withIntermediateDirectories: true)
-                Settings.gamePath = targetDir
 
-                // 快速校验（只比 size，空目录秒回）给出待下载量
+                // 快速校验（只比 size）给出待下载量；显式传 targetDir 而不依赖全局
+                // gamePath——目录切换延后到磁盘预检通过之后
                 let plan = try await backgroundWork {
-                    try SdoBridge.integrityCheck(deep: false)
+                    try SdoBridge.integrityCheck(deep: false, path: targetDir)
                 }
                 let problems = plan.Problems ?? []
                 let bytes = problems.reduce(Int64(0)) {
@@ -169,6 +169,9 @@ struct SdoInstallView: View {
                     }
                     return
                 }
+
+                // 预检通过才切换全局游戏目录：空间不足报错时不能丢掉用户原来的目录
+                Settings.gamePath = targetDir
 
                 pollTask = Task {
                     // 速度采样：每 tick 算瞬时速率，EMA（α=0.25）平滑，时间常数约 1s——

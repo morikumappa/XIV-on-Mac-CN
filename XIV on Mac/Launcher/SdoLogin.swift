@@ -291,9 +291,10 @@ enum SdoBridge {
 
     // MARK: 版本检查（P5 §9.1：POST {AreaPatch}/shanda_release_chs_game/{ver}）
 
-    static func integrityCheck(deep: Bool) throws -> SdoIntegrityOutcome {
-        sdoLog.notice("integrityCheck → deep=\(deep) path=\(Settings.gamePath.path)")
-        let payload = read(tryGameIntegrityCheck(Settings.gamePath.path, deep))
+    static func integrityCheck(deep: Bool, path: URL? = nil) throws -> SdoIntegrityOutcome {
+        let gamePath = path ?? Settings.gamePath
+        sdoLog.notice("integrityCheck → deep=\(deep) path=\(gamePath.path)")
+        let payload = read(tryGameIntegrityCheck(gamePath.path, deep))
         do { let r = try call(payload, as: SdoIntegrityOutcome.self)
             sdoLog.notice("integrityCheck → State=\(r.State, privacy: .public) ok=\(r.Ok)/\(r.TotalListed) problems=\(r.Problems?.count ?? 0)")
             return r
