@@ -11,7 +11,7 @@
 **macOS 上的最终幻想 XIV 国服启动器**
 
 基于 [marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac) 改造的社区开源项目：
-SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）。
+SwiftUI 外壳 + .NET NativeAOT 登录内核，Wine启动游戏。
 
 [![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-black?style=for-the-badge&logo=apple&logoColor=white)](#系统要求)
 [![开源](https://img.shields.io/badge/%E5%BC%80%E6%BA%90-100%25-brightgreen?style=for-the-badge&logo=github&logoColor=white)](#致谢--acknowledgements)
@@ -24,9 +24,9 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 ## ⚠️ 免责声明
 
 - 本项目为**社区非官方工具**，与 Square Enix、盛趣游戏（SDO）无任何关联。
-- 登录与游玩需要**已购买并激活的国服账号**；游戏本体为国服官方客户端，本工具不修改游戏数据。
-- 请支持正版。使用第三方启动器产生的账号风险自负。
-- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](KNOWN-ISSUES.md)。
+- 登录与游玩需要**已激活的国服账号**；游戏本体为国服官方游戏客户端，本工具不修改游戏数据。
+- 非官方启动器。使用第三方启动器产生的账号风险自负。
+- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。
 
 ---
 
@@ -34,14 +34,14 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 
 | 特性 | 说明 |
 |---------|-------------|
-| **国服三模式登录** | 账密登录（含静密锁动态密码）、手机扫码登录、推送确认登录，全部走国服真实协议 |
+| **国服三模式登录** | 账密登录（含静密锁动态密码）、手机扫码登录、一键登录，全部走国服协议 |
 | **国服资讯源** | 启动器新闻/横幅/专题直接取自盛趣 API，链接指向国服官网 |
 | **卫月（Dalamud）支持** | 国服 .NET 运行时与插件框架（aonyx 分发），`/xlplugins` 真机验证可用 |
 | **原生性能** | DXMT（D3D11→Metal）、MSync、MetalFX Upscaling，帧率优于官方 Mac 启动器与 CrossOver* |
 | **V3 增量更新** | 官方清单逐文件校验、差分增量下载、按清单修复，弱网可取消/续传/动态限速 |
 | **全新安装导引** | 首次安装全程中文导引，自动补齐国服登录组件与 FFXIV.cfg 预置 |
-| **8.0 bench 中文化** | 银海之天舟 benchmark 直接出分，中文界面 |
-| **中文无乱码** | prefix 代码页固定 CP936（GBK），客户端中文窗口标题/文本正常显示 |
+| **8.0 bench 国服兼容** | 银海之天舟 benchmark 兼容国服测试程序，中文界面 |
+
 
 > *帧率提升幅度因硬件配置而异
 
@@ -59,18 +59,18 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 
 ## 安装
 
-1. 从内测渠道获取 `XIV on Mac CN.app`（当前未公证）。
+1. 从Release获取 `XIV on Mac CN.app`（当前未公证）。
 2. 首次打开若被 Gatekeeper 拦截：**右键 → 打开**，或在「系统设置 → 隐私与安全性」中点「仍要打开」。
 3. 首次启动会进入安装导引：选择安装方式 → 自动下载国服客户端 → 登录进游戏。
 4. 数据目录独立于国际服工具（`~/Library/Application Support/XIV on Mac CN/`），两者可共存。
 
-升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](KNOWN-ISSUES.md)。
+升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。
 
 ---
 
 ## 已知问题
 
-见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
+见 [已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
 
 ---
 
@@ -90,7 +90,7 @@ xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration D
 
 ## 致谢 / Acknowledgements
 
-XIV on Mac CN 站在下列开源项目的肩膀上（按贡献程度排序）。各项目许可以其仓库或随附文本为准。
+XIV on Mac CN 站在下列开源项目的肩膀上。各项目许可以其仓库或随附文本为准。
 
 - **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。感谢 Marzent 与 XoM 团队多年的工作。
 - **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支，即「Soil」）—— 登录内核国服化的核心基础，也是本项目 `XIVLauncher-CN/source` 子模块的直接代码基线（Soil 6.8.1）：国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
