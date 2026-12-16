@@ -26,7 +26,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 - 本项目为**社区非官方工具**，与 Square Enix、盛趣游戏（SDO）无任何关联。
 - 登录与游玩需要**已购买并激活的国服账号**；游戏本体为国服官方客户端，本工具不修改游戏数据。
 - 请支持正版。使用第三方启动器产生的账号风险自负。
-- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](#已知问题)。
+- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](KNOWN-ISSUES.md)。
 
 ---
 
@@ -64,13 +64,13 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）
 3. 首次启动会进入安装导引：选择安装方式 → 自动下载国服客户端 → 登录进游戏。
 4. 数据目录独立于国际服工具（`~/Library/Application Support/XIV on Mac CN/`），两者可共存。
 
-升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。
+升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](KNOWN-ISSUES.md)。
 
 ---
 
 ## 已知问题
 
-见 [Issues 区的已知问题清单](https://github.com/morikumappa/XIV-on-Mac-CN/issues)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
+见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
 
 ---
 
@@ -90,16 +90,15 @@ xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration D
 
 ## 致谢 / Acknowledgements
 
-XIV on Mac CN 站在下列开源项目的肩膀上。各项目许可以其仓库或随附文本为准。
+XIV on Mac CN 站在下列开源项目的肩膀上（按贡献程度排序）。各项目许可以其仓库或随附文本为准。
 
 - **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。感谢 Marzent 与 [XoM 团队](https://github.com/marzent/XIV-on-Mac#our-team)（Seathasky、cbackas42、Gcenx 等）多年的工作。
+- **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支）—— 登录内核国服化的核心基础：国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
 - **[goatcorp/FFXIVQuickLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（GPL-3.0）—— 登录与补丁框架上游（`XIVLauncher-CN/source`、`XIVLauncher.NativeAOT/source` 两个子模块的上游）。
-- **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支）—— 国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
-- **[ottercorp](https://github.com/ottercorp)** —— 国服协议先行者与长年维护者，本项目演进全程的对照系。
+- **[goatcorp/Dalamud](https://github.com/goatcorp/Dalamud)**（AGPL-3.0）与 **[ottercorp/Dalamud](https://github.com/ottercorp/Dalamud)**（[aonyx.ffxiv.wang](https://aonyx.ffxiv.wang) 分发）—— 卫月插件框架与国服 .NET 运行时的实际分发源。**[ottercorp](https://github.com/ottercorp)** 作为国服协议先行者与长年维护者，是本项目演进全程的对照系。
+- **[3Shain/dxmt](https://github.com/3Shain/dxmt)**（DXMT）—— D3D11→Metal 转换层，游戏在本项目下的图形渲染全部经由它完成。
+- **[WineHQ](https://www.winehq.org)** —— Wine 运行时（LGPL-2.1），经由 marzent/winecx 打包随应用分发。
 - **[bluefissure/XIVLauncherCN](https://github.com/bluefissure/XIVLauncherCN)** —— mac 版国服启动器参考。
-- **[goatcorp/Dalamud](https://github.com/goatcorp/Dalamud)**（AGPL-3.0）与 **[ottercorp/Dalamud](https://github.com/ottercorp/Dalamud)**（[aonyx.ffxiv.wang](https://aonyx.ffxiv.wang) 分发）—— 卫月插件框架与国服 .NET 运行时分发。
-- **[3Shain/dxmt](https://github.com/3Shain/dxmt)**（DXMT）—— D3D11→Metal 转换层，随 xom wine 运行时打包。
-- **[WineHQ](https://www.winehq.org)** —— Wine 运行时（LGPL-2.1）。
 - **xdelta3**、**Serilog**、**SharpCompress** 等第三方库以各包随附许可为准。
 
 ---
