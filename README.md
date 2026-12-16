@@ -92,7 +92,7 @@ xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration D
 
 XIV on Mac CN 站在下列开源项目的肩膀上（按贡献程度排序）。各项目许可以其仓库或随附文本为准。
 
-- **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。感谢 Marzent 与 [XoM 团队]多年的工作。
+- **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。感谢 Marzent 与 XoM 团队多年的工作。
 - **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支，即「Soil」）—— 登录内核国服化的核心基础，也是本项目 `XIVLauncher-CN/source` 子模块的直接代码基线（Soil 6.8.1）：国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
 - **[ottercorp/XIVLauncher.Core](https://github.com/ottercorp/XIVLauncher.Core)** (cn 分支) 本项目的国服启动器参考，**[ottercorp/Dalamud](https://github.com/ottercorp/Dalamud)** —— 卫月插件框架及其国服分支，经 [aonyx.ffxiv.wang](https://aonyx.ffxiv.wang) 分发。
 - **[goatcorp/FFXIVQuickLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（GPL-3.0）—— XIVLauncher 登录内核的根上游，**[goatcorp/Dalamud](https://github.com/goatcorp/Dalamud)**（AGPL-3.0）—— 卫月插件框架的根上游。
