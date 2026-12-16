@@ -1,102 +1,98 @@
 <div align="center">
 
-<img src="xom_logo.png" alt="XIV on Mac Logo" width="400">
+<img src="xom_logo.png" alt="XIV on Mac CN" width="400">
 
 <br>
 
-<img src="xom_animated.gif" alt="XIV on Mac Preview" width="600">
+<img src="xom_animated.gif" alt="XIV on Mac CN Preview" width="600">
 
-### The Ultimate FFXIV Experience on macOS
+### XIV on Mac 国服版（XIV on Mac CN）
 
-**Wine Wrapper, Setup Tool & Alternative Launcher for Final Fantasy XIV**
+**macOS 上的最终幻想 XIV 国服启动器**
 
-[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-black?style=for-the-badge&logo=apple&logoColor=white)](https://xivmac.com)
-[![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen?style=for-the-badge&logo=github)](https://github.com/XIV-on-Mac)
-[![Discord](https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/dWN5bTC4Yv)
+基于 [marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac) 改造的社区开源项目：
+SwiftUI 外壳 + .NET NativeAOT 登录内核，只跑 wine（不走 CrossOver）。
 
----
-
-<a href="https://www.xivmac.com">
-  <img src="https://img.shields.io/badge/Download-XIV%20on%20Mac-blue?style=for-the-badge&logo=apple&logoColor=white&labelColor=000000" alt="Download XIV on Mac" height="50">
-</a>
-
-**[ Get the latest release at xivmac.com](https://www.xivmac.com)**
-
----
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-black?style=for-the-badge&logo=apple&logoColor=white)](#系统要求)
+[![开源](https://img.shields.io/badge/%E5%BC%80%E6%BA%90-100%25-brightgreen?style=for-the-badge&logo=github&logoColor=white)](#致谢--acknowledgements)
+[![国服](https://img.shields.io/badge/%E5%9B%BD%E6%9C%8D-%E4%B8%89%E6%A8%A1%E5%BC%8F%E7%99%BB%E5%BD%95-blue?style=for-the-badge&labelColor=000000)](#主要特性)
 
 </div>
 
-##  Why XIV on Mac?
+---
 
-**XIV on Mac** delivers a **superior FFXIV experience** on Apple Silicon Macs, outperforming Square Enix's native macOS launcher with enhanced performance and powerful features.
+## ⚠️ 免责声明
 
-> **Note:** Intel Macs are NOT supported. Apple Silicon only.
+- 本项目为**社区非官方工具**，与 Square Enix、盛趣游戏（SDO）无任何关联。
+- 登录与游玩需要**已购买并激活的国服账号**；游戏本体为国服官方客户端，本工具不修改游戏数据。
+- 请支持正版。使用第三方启动器产生的账号风险自负。
+- 当前处于**内测阶段**，暂未做 Developer ID 签名与公证，见[已知问题](KNOWN-ISSUES.md)。
 
 ---
 
-## Features
+## 主要特性
 
-| Feature | Description |
+| 特性 | 说明 |
 |---------|-------------|
-| **Apple Silicon Native** | Optimized exclusively for M1/M2/M3/M4 Macs |
-| **Easy Setup** | User-friendly installation wizard |
-| **Fast Patching** | Quick game updates and repair functionality |
-| **Mod Support** | Full support for Dalamud, IINACT, and more |
-| **Benchmark Tool** | Run the official FFXIV benchmark |
-| **Performance Boost** | Better FPS than Native Mac launcher & Crossover* |
-| **Updated Libraries** | Latest DXVK/MoltenVK implementations |
-| **Community Support** | Active [Discord community](https://discord.gg/dWN5bTC4Yv) |
+| **国服三模式登录** | 账密登录（含静密锁动态密码）、手机扫码登录、推送确认登录，全部走国服真实协议 |
+| **国服资讯源** | 启动器新闻/横幅/专题直接取自盛趣 API，链接指向国服官网 |
+| **卫月（Dalamud）支持** | 国服 .NET 运行时与插件框架（aonyx 分发），`/xlplugins` 真机验证可用 |
+| **原生性能** | DXMT（D3D11→Metal）、MSync、MetalFX Upscaling，帧率优于官方 Mac 启动器与 CrossOver* |
+| **V3 增量更新** | 官方清单逐文件校验、差分增量下载、按清单修复，弱网可取消/续传/动态限速 |
+| **全新安装导引** | 首次安装全程中文导引，自动补齐国服登录组件与 FFXIV.cfg 预置 |
+| **8.0 bench 中文化** | 银海之天舟 benchmark 直接出分，中文界面 |
+| **中文无乱码** | prefix 代码页固定 CP936（GBK），客户端中文窗口标题/文本正常显示 |
 
-> *FPS improvements may vary based on hardware configuration
+> *帧率提升幅度因硬件配置而异
 
-**Wine Base:** Built on the latest release from [marzent/winecx](https://github.com/marzent/winecx)
-
----
-
-## 👥 Our Team
-
-| Member | Role |
-|--------|------|
-| **[Marzent (ウサギ)](https://github.com/Marzent)** | Head Developer, Technical Support |
-| **[Seathasky](https://github.com/Seathasky)** | Project Manager, Support |
-| **[FleetAdmiralButter](https://github.com/FleetAdmiralButter)** | Web Developer, Support |
-| **[Wyldfire](https://github.com/cbackas42)** | Contributor, Mac Development, Support |
-| **[Gcenx](https://github.com/Gcenx)** | Contributor, Head macOS Wine Maintainer, Support |
+**wine 基底：** [marzent/winecx](https://github.com/marzent/winecx) 最新 release（wine 11.17）
 
 ---
 
-## Special Thanks
+## 系统要求
 
-We're grateful to the incredible contributors who made this project possible:
-
-- **[goaaats](https://github.com/goaaats)** — For the amazing XIVLauncher and cross-platform efforts
-- **[QuantCDN](https://www.quantcdn.io/)** — For generously hosting our website and auto-update system
-- **[Codeweavers](https://www.codeweavers.com/)** — For permission to use their MoltenVK dylib from Crossover
-- **[Zoey Ronain](https://github.com/zoeyrae)** — For her year-long dedication to the project
+- **Apple Silicon Mac**（M1 及以后，不支持 Intel）
+- 较新的 macOS（开发与测试基于 macOS 26/27）
+- 国服客户端本体：首次启动时通过安装导引自动下载，或手动指定已安装的目录
 
 ---
 
-## Resources
+## 安装
 
-- 🌐 **Website:** [xivmac.com](https://www.xivmac.com)
-- 💬 **Discord:** [Join our community](https://discord.gg/dWN5bTC4Yv)
-- 📖 **Legacy Guide:** [Crossover Setup Guide](https://github.com/seathasky/FF14-MAC_ModSupport) *(deprecated)*
+1. 从内测渠道获取 `XIV on Mac CN.app`（当前未公证）。
+2. 首次打开若被 Gatekeeper 拦截：**右键 → 打开**，或在「系统设置 → 隐私与安全性」中点「仍要打开」。
+3. 首次启动会进入安装导引：选择安装方式 → 自动下载国服客户端 → 登录进游戏。
+4. 数据目录独立于国际服工具（`~/Library/Application Support/XIV on Mac CN/`），两者可共存。
+
+升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](KNOWN-ISSUES.md)。
 
 ---
 
-<div align="center">
+## 已知问题
 
-**Made with ❤️ for the FFXIV Mac Community**
+见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
 
-[![Stars](https://img.shields.io/github/stars/marzent/XIV-on-Mac?style=social)](https://github.com/marzent/XIV-on-Mac)
+---
 
-</div>
+## 从源码构建（开发者）
+
+```bash
+git clone --recurse-submodules <本仓库地址>
+cd XIV-on-Mac
+xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Debug build
+```
+
+- 依赖 Xcode 与 .NET 8 SDK（`~/.dotnet`，构建阶段会自动 `dotnet publish` NativeAOT 登录内核）。
+- wine 运行时（392 MB）不随仓库分发，需从 xom 包获取后放入 `XIV on Mac/wine/`。
+- 详细的架构、协议逆向与开发计划见《XIV-on-Mac-CN 开发计划》。
+
+---
 
 ## 致谢 / Acknowledgements
 
 XIV on Mac CN 站在下列开源项目的肩膀上。各项目许可以其仓库或随附文本为准。
 
-- **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。
+- **[marzent/XIV-on-Mac](https://github.com/marzent/XIV-on-Mac)**（GPL-3.0）—— 本应用的直接上游：SwiftUI 外壳、wine 运行时打包、DXMT 图形栈集成、XIVLauncher.NativeAOT 源码子模块。感谢 Marzent 与 [XoM 团队](https://github.com/marzent/XIV-on-Mac#our-team)（Seathasky、cbackas42、Gcenx 等）多年的工作。
 - **[goatcorp/FFXIVQuickLauncher](https://github.com/goatcorp/FFXIVQuickLauncher)**（GPL-3.0）—— 登录与补丁框架上游（`XIVLauncher-CN/source`、`XIVLauncher.NativeAOT/source` 两个子模块的上游）。
 - **[AtmoOmen/FFXIVQuickLauncher](https://github.com/AtmoOmen/FFXIVQuickLauncher)**（CN 分支）—— 国服登录协议（合服后无大区形态）、设备指纹、V3 CDN 签名与全量下载机制的移植来源。
 - **[ottercorp](https://github.com/ottercorp)** —— 国服协议先行者与长年维护者，本项目演进全程的对照系。
@@ -105,3 +101,13 @@ XIV on Mac CN 站在下列开源项目的肩膀上。各项目许可以其仓库
 - **[3Shain/dxmt](https://github.com/3Shain/dxmt)**（DXMT）—— D3D11→Metal 转换层，随 xom wine 运行时打包。
 - **[WineHQ](https://www.winehq.org)** —— Wine 运行时（LGPL-2.1）。
 - **xdelta3**、**Serilog**、**SharpCompress** 等第三方库以各包随附许可为准。
+
+---
+
+<div align="center">
+
+**Made with ❤️ for the FFXIV CN Mac Community**
+
+[![Stars](https://img.shields.io/github/stars/morikumappa/XIV-on-Mac-CN?style=social)](https://github.com/morikumappa/XIV-on-Mac-CN)
+
+</div>
