@@ -46,7 +46,7 @@ public enum Settings {
 
     private static let gamePathKey = "GamePath"
     /// CN：全新安装默认目录跟随应用名（XIV on Mac CN/ffxiv），不再挂在 xom 时代的 App Support 根下
-    static let defaultGameLoc = Util.applicationSupportCN.appendingPathComponent(
+    static let defaultGameLoc = Util.applicationSupport.appendingPathComponent(
         "ffxiv")
     static var gamePath: URL {
         get {

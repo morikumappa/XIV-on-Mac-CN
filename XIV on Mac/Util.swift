@@ -18,11 +18,10 @@ enum Util {
     static let isPreview = ProcessInfo.processInfo.environment[
         "XCODE_RUNNING_FOR_PREVIEWS"] == "1"
     static let userHome = FileManager.default.homeDirectoryForCurrentUser
+    /// CN：数据根目录写死 "XIV on Mac CN"，不派生自 bundle id（§5.3.2，与 C# 侧 CnPaths.ApplicationSupport 对齐）。
+    /// 国际服用的是 "XIV on Mac"：两版 app 装在同一台机器时，prefix/日志/插件配置必须各走各的，
+    /// 否则诊断包会把两边会话混在一起，prefix 也会被对方改写。
     static let applicationSupport = FileManager.default.urls(
-        for: .applicationSupportDirectory, in: .userDomainMask
-    ).last!.appendingPathComponent("XIV on Mac")
-    /// CN：跟随应用名的国服数据根目录（C# 桥接侧设备指纹已在此目录，Swift 侧全新安装默认目录与其对齐）
-    static let applicationSupportCN = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask
     ).last!.appendingPathComponent("XIV on Mac CN")
     static let cache = applicationSupport.appendingPathComponent("cache")

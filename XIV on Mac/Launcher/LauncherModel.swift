@@ -466,11 +466,8 @@ final class LauncherModel: ObservableObject {
     /// 这里在启动游戏前兜底：缺失就从 bundle 内置副本（CNAssets）或版本资产目录补回
     static func healDalamudFontAssets() {
         let fm = FileManager.default
-        guard
-            let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        else { return }
-        let assetsDir = support.appendingPathComponent(
-            "XIV on Mac/dalamudAssets", isDirectory: true)
+        let assetsDir = Util.applicationSupport.appendingPathComponent(
+            "dalamudAssets", isDirectory: true)
         let localDir = assetsDir.appendingPathComponent("local", isDirectory: true)
         do {
             try fm.createDirectory(at: localDir, withIntermediateDirectories: true)
@@ -828,7 +825,7 @@ final class LauncherModel: ObservableObject {
                 status = "缺少 vcdiff 组件"
                 notice = AppNotice(
                     "缺少 vcdiff 组件",
-                    "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac/lib/）。\n可改用菜单栏「修复游戏文件」走全量重下。")
+                    "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac CN/lib/）。\n可改用菜单栏「修复游戏文件」走全量重下。")
             default:
                 status = "更新失败：\(result.State)"
             }
