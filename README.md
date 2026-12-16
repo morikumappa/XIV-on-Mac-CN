@@ -70,7 +70,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，Wine启动游戏。
 
 ## 已知问题
 
-见 [已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。反馈新问题时请附上「帮助 → 导出诊断包」的日志。
+见 [已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。反馈新问题时请附上启动器日志（`~/Library/Application Support/XIV on Mac CN/logs/`）。
 
 ---
 
