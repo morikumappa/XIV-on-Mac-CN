@@ -45,7 +45,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，Wine启动游戏。
 
 > *帧率提升幅度因硬件配置而异
 
-**wine 基底：** [marzent/winecx](https://github.com/marzent/winecx) 最新 release（wine 11.17）
+**wine 基底：** [marzent/winecx](https://github.com/marzent/winecx) wine 12 线（与上游 XIV on Mac 5.7.1 同款，DXMT 0.81）
 
 ---
 
