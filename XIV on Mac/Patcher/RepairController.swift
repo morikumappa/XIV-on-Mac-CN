@@ -127,24 +127,6 @@ final class RepairController: ObservableObject {
     }
 }
 
-/// 3pt 细进度条：比主进度条窄，槽位级单文件进度用
-struct ThinProgress: View {
-    var fraction: Double
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                // 系统默认控件强调色（跟随系统设置的蓝色），不用 app 强调色（红）太扎眼
-                Capsule().fill(Color(nsColor: .controlAccentColor))
-                    .frame(width: max(0, min(1, fraction)) * geo.size.width)
-            }
-        }
-        .frame(height: 3)
-        .animation(.linear(duration: 0.25), value: fraction)
-    }
-}
-
 struct RepairProgressView: View {
     @ObservedObject var model: RepairController
     /// P2-9：菜单「修复游戏文件」取消入口
@@ -158,12 +140,15 @@ struct RepairProgressView: View {
                     .lineLimit(2).truncationMode(
                         .middle)
             }
-            // 并行校验：每个并发槽一行「文件名 + 3pt 细进度条」
+            // 并行校验：每个并发槽一行「文件名 + 细进度条」。
+            // 直接用原生 linear ProgressView + small 控件尺寸：与主进度条同材质/圆角/配色，仅更细
             ForEach(model.slots) { slot in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(slot.name).font(.caption2).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
-                    ThinProgress(fraction: slot.fraction)
+                    ProgressView(value: min(1, max(0, slot.fraction)))
+                        .controlSize(.small)
+                        .animation(.linear(duration: 0.25), value: slot.fraction)
                 }
             }
             if let cancel {
