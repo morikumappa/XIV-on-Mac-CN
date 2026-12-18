@@ -35,6 +35,12 @@ private struct RepairProgress: Decodable {
             model.status = String(localized: "Checking game files…")
             model.file = "game/sqpack/ffxiv/000000.win32.dat0"
             model.progress = 0.45
+            model.slots = [
+                RepairSlot(id: 0, name: "sqpack/ffxiv/000000.win32.dat0", fraction: 0.41),
+                RepairSlot(id: 1, name: "sqpack/ffxiv/000001.win32.dat0", fraction: 0.87),
+                RepairSlot(id: 2, name: "sqpack/ex1/ex1.f1b0b0.pc", fraction: 0.12),
+                RepairSlot(id: 3, name: "sqpack/ex4/ex4.f1b0b0.pc", fraction: 1.0),
+            ]
             return model
         }
     }
@@ -45,17 +51,26 @@ private struct RepairProgress: Decodable {
     }
 #endif
 
+/// 并行校验槽位（每槽一个文件 + 单文件进度）：给 RepairProgressView 画细进度条用
+struct RepairSlot: Identifiable {
+    let id: Int
+    let name: String
+    let fraction: Double
+}
+
 @MainActor
 final class RepairController: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var file = ""
+    @Published private(set) var slots: [RepairSlot] = []
     @Published private(set) var progress = 0.0
 
     // MARK: CN（P8）：修复进度灌入原版 repairing 视图——UI 与上游完全一致，数据源 SdoBridge.repairProgress
-    func cnSet(status: String, file: String, progress: Double) {
+    func cnSet(status: String, file: String, progress: Double, slots: [RepairSlot] = []) {
         self.status = status
         self.file = file
         self.progress = progress
+        self.slots = slots
     }
 
     func repair(_ result: LoginResult) async -> String {
@@ -112,6 +127,23 @@ final class RepairController: ObservableObject {
     }
 }
 
+/// 3pt 细进度条：比主进度条窄，槽位级单文件进度用
+struct ThinProgress: View {
+    var fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                Capsule().fill(Color.accentColor)
+                    .frame(width: max(0, min(1, fraction)) * geo.size.width)
+            }
+        }
+        .frame(height: 3)
+        .animation(.linear(duration: 0.25), value: fraction)
+    }
+}
+
 struct RepairProgressView: View {
     @ObservedObject var model: RepairController
     /// P2-9：菜单「修复游戏文件」取消入口
@@ -120,9 +152,19 @@ struct RepairProgressView: View {
         VStack(alignment: .leading, spacing: 16) {
             ProgressView(value: model.progress)
             Text(model.status).font(.callout)
-            Text(model.file).font(.caption).foregroundStyle(.secondary)
-                .lineLimit(4).truncationMode(
-                    .middle)
+            if !model.file.isEmpty {
+                Text(model.file).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(
+                        .middle)
+            }
+            // 并行校验：每个并发槽一行「文件名 + 3pt 细进度条」
+            ForEach(model.slots) { slot in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(slot.name).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    ThinProgress(fraction: slot.fraction)
+                }
+            }
             if let cancel {
                 Button("取消修复", role: .cancel, action: cancel)
             }

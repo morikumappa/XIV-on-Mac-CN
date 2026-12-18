@@ -710,17 +710,17 @@ final class LauncherModel: ObservableObject {
                         }
                     }
                     await MainActor.run {
-                        // 校验阶段：每个并发槽一行「文件名 单文件百分比」，缺槽（空文件名）不显示
-                        let fileText = verifying
-                            ? (p.Slots ?? [])
-                                .filter { $0.Total > 0 }
-                                .map { s in
-                                    let pct = min(100, max(0, Int(Double(s.Done) / Double(s.Total) * 100)))
-                                    return "\(s.File) \(pct)%"
+                        // 校验阶段：每个并发槽一个结构化条目（文件名 + 单文件进度），UI 画细进度条
+                        let slotItems = verifying
+                            ? (p.Slots ?? []).enumerated()
+                                .filter { $1.Total > 0 }
+                                .map { idx, s in
+                                    RepairSlot(
+                                        id: idx, name: s.File,
+                                        fraction: min(1, max(0, Double(s.Done) / Double(s.Total))))
                                 }
-                                .joined(separator: "\n")
-                            : ""
-                        self.repairer.cnSet(status: text, file: fileText, progress: fraction)
+                            : []
+                        self.repairer.cnSet(status: text, file: "", progress: fraction, slots: slotItems)
                         self.status = text
                     }
                 }
