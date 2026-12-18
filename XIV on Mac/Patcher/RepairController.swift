@@ -135,7 +135,8 @@ struct ThinProgress: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
-                Capsule().fill(Color.accentColor)
+                // 系统默认控件强调色（跟随系统设置的蓝色），不用 app 强调色（红）太扎眼
+                Capsule().fill(Color(nsColor: .controlAccentColor))
                     .frame(width: max(0, min(1, fraction)) * geo.size.width)
             }
         }
