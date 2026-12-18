@@ -710,16 +710,15 @@ final class LauncherModel: ObservableObject {
                         }
                     }
                     await MainActor.run {
-                        // 校验阶段：每个并发槽一个结构化条目（文件名 + 单文件进度），UI 画细进度条
-                        let slotItems = verifying
-                            ? (p.Slots ?? []).enumerated()
-                                .filter { $1.Total > 0 }
-                                .map { idx, s in
-                                    RepairSlot(
-                                        id: idx, name: s.File,
-                                        fraction: min(1, max(0, Double(s.Done) / Double(s.Total))))
-                                }
-                            : []
+                        // Slots 两阶段同构：校验（≤4 槽）与下载（8-16 槽）都带每文件字节进度；
+                        // 只显示活跃中的（Done<Total），完成的由下一个文件立即接管
+                        let slotItems = (p.Slots ?? []).enumerated()
+                            .filter { $1.Total > 0 && $1.Done < $1.Total }
+                            .map { idx, s in
+                                RepairSlot(
+                                    id: idx, name: s.File,
+                                    fraction: min(1, max(0, Double(s.Done) / Double(s.Total))))
+                            }
                         self.repairer.cnSet(status: text, file: "", progress: fraction, slots: slotItems)
                         self.status = text
                     }
