@@ -781,6 +781,8 @@ final class LauncherModel: ObservableObject {
         let polling = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { break }
+                // 每个轮询周期同步一次限速设置（更新中改设置约 250ms 内生效），与修复路径一致
+                SdoBridge.setDownloadSpeedLimit()
                 if let p = SdoBridge.v3UpdateProgress(), p.Total > 0 {
                     if p.IsByteProgress ?? true {
                         // 下载阶段：字节进度驱动 Downloading 区（速度为后端窗口瞬时速度）
@@ -825,7 +827,7 @@ final class LauncherModel: ObservableObject {
                 status = "缺少 vcdiff 组件"
                 notice = AppNotice(
                     "缺少 vcdiff 组件",
-                    "增量更新需要 libxivlauncher_xdelta_shim.dylib（AppSupport/XIV on Mac CN/lib/）。\n可改用菜单栏「修复游戏文件」走全量重下。")
+                    "增量更新组件 libxivlauncher_xdelta_shim.dylib 缺失（正常随 app 包自带，也可手动放到 AppSupport/XIV on Mac CN/lib/）。\n可改用菜单栏「修复游戏文件」走全量重下。")
             default:
                 status = "更新失败：\(result.State)"
             }

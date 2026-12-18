@@ -352,6 +352,8 @@ enum SdoBridge {
 
     static func v3Update() throws -> SdoV3UpdateOutcome {
         sdoLog.notice("v3Update → path=\(Settings.gamePath.path)")
+        // 限速贯通（P1-4）：增量包下载与兜底全量下载都在 C# 侧走全局令牌桶，这里先注入当前设置
+        setDownloadSpeedLimit()
         let payload = read(tryGameV3Update(Settings.gamePath.path))
         do { let r = try call(payload, as: SdoV3UpdateOutcome.self)
             sdoLog.notice("v3Update → State=\(r.State, privacy: .public) applied=\(r.PackagesApplied)")
