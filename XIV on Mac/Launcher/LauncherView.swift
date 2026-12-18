@@ -562,7 +562,8 @@ struct LauncherView: View {
                     )
                 }
                 if model.phase == .repairing {
-                    RepairProgressView(model: model.repairer)
+                    // P2-9：菜单修复提供取消入口（phase == .repairing 仅国服使用）
+                    RepairProgressView(model: model.repairer, cancel: { model.cancelSdoRepair() })
                 }
             }
             .padding(.vertical, 14)

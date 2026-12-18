@@ -114,6 +114,8 @@ final class RepairController: ObservableObject {
 
 struct RepairProgressView: View {
     @ObservedObject var model: RepairController
+    /// P2-9：菜单「修复游戏文件」取消入口
+    var cancel: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ProgressView(value: model.progress)
@@ -121,6 +123,9 @@ struct RepairProgressView: View {
             Text(model.file).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(2).truncationMode(
                     .middle)
+            if let cancel {
+                Button("取消修复", role: .cancel, action: cancel)
+            }
         }
     }
 }

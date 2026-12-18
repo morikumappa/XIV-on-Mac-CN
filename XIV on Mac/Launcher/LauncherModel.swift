@@ -647,6 +647,14 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    /// P2-9：取消菜单「修复游戏文件」（repairFiles 会以 State="cancelled" 快速返回，已下载的 tmp 被清理）
+    func cancelSdoRepair() {
+        guard sdoRepairing else { return }
+        CNLog.sdo.notice("用户取消修复游戏文件")
+        status = "正在取消修复…"
+        try? SdoBridge.repairCancel()
+    }
+
     /// P5 修复工具（V3 按清单修复）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。
     /// 触发位置与 xom 原版一致：菜单栏「修复游戏文件」（校验+重下一体，原版无独立完整性校验入口）。
     /// 修复期间 phase = .repairing，进度轮询（250ms，同上游模式）灌入原版 RepairProgressView。
@@ -723,6 +731,14 @@ final class LauncherModel: ObservableObject {
                     notice = AppNotice(
                         "部分文件修复失败",
                         "\(result.Repaired) 个文件已修复，\(result.Failed) 个失败。\n失败文件清单见日志，可重试（修复是幂等的）。")
+                case "cancelled":
+                    // P2-9：用户取消；已完成的替换保留，修复幂等可重跑
+                    status = "修复已取消"
+                case "disk-full":
+                    status = "磁盘空间不足"
+                    notice = AppNotice(
+                        "磁盘空间不足",
+                        "修复需要约 \(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file)) 加 1 GB 余量，请清理空间后重试。")
                 default:
                     status = "修复失败"
                     notice = AppNotice("修复失败", "所有文件下载或校验失败，详见日志。可稍后重试。")
@@ -834,6 +850,11 @@ final class LauncherModel: ObservableObject {
                 // P0-2：用户取消。已完成的包保留在 patchstore（.done 标记），重跑不重下不重复合并
                 await MainActor.run { patcher.cnFinish() }
                 status = "更新已中断，可重新点击更新继续"
+            case "disk-full":
+                status = "磁盘空间不足"
+                notice = AppNotice(
+                    "磁盘空间不足",
+                    "增量更新需要至少约 10 GB 可用空间（含兜底全量下载余量），请清理后重试。")
             case "up-to-date":
                 status = "游戏已是最新"
             case "shim-missing":
