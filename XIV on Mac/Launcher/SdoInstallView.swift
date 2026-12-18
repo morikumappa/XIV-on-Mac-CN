@@ -139,7 +139,8 @@ struct SdoInstallView: View {
                 let plan = try await backgroundWork {
                     try SdoBridge.integrityCheck(deep: false, path: targetDir)
                 }
-                let problems = plan.Problems ?? []
+                // P1-6：extra（清单外文件）不计入待下载——修复只重下清单覆盖的 missing/size-mismatch
+                let problems = (plan.Problems ?? []).filter { $0.Kind != "extra" }
                 let bytes = problems.reduce(Int64(0)) {
                     $0 + max($1.ExpectedSize - $1.ActualSize, 0)
                 }
