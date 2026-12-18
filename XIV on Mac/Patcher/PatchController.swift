@@ -190,8 +190,7 @@ private enum PatchDownloadService {
 
 struct PatchProgressView: View {
     @ObservedObject var model: PatchController
-    /// CN 增量更新（P0-2）专用取消入口；国际服补丁不传，不显示按钮
-    var cancel: (() -> Void)? = nil
+    // 取消入口已上移到面板下缘（LauncherView operation），与修复取消按钮同位对齐
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Downloading", systemImage: "arrow.down.circle").font(
@@ -205,7 +204,8 @@ struct PatchProgressView: View {
                 ProgressView(value: model.fileProgress)
             }
             Divider()
-            Label("Installing", systemImage: "shippingbox").font(.headline)
+            Label("Installing", systemImage: "shippingbox").font(
+                .headline)
             ProgressView(
                 value: Double(model.installed),
                 total: Double(max(1, model.count))
@@ -216,10 +216,6 @@ struct PatchProgressView: View {
                 .middle
             ).foregroundStyle(
                 .secondary)
-            if let cancel {
-                Divider()
-                Button("取消更新", role: .cancel, action: cancel)
-            }
         }
     }
 }

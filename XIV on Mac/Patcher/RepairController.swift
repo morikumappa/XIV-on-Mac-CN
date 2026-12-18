@@ -129,8 +129,7 @@ final class RepairController: ObservableObject {
 
 struct RepairProgressView: View {
     @ObservedObject var model: RepairController
-    /// P2-9：菜单「修复游戏文件」取消入口
-    var cancel: (() -> Void)? = nil
+    // 取消入口已上移到面板下缘（LauncherView operation），与更新取消按钮同位对齐
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ProgressView(value: model.progress)
@@ -140,19 +139,25 @@ struct RepairProgressView: View {
                     .lineLimit(2).truncationMode(
                         .middle)
             }
-            // 并行校验：每个并发槽一行「文件名 + 细进度条」。
-            // 直接用原生 linear ProgressView + small 控件尺寸：与主进度条同材质/圆角/配色，仅更细
-            ForEach(model.slots) { slot in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(slot.name).font(.caption2).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                    ProgressView(value: min(1, max(0, slot.fraction)))
-                        .controlSize(.small)
-                        .animation(.linear(duration: 0.25), value: slot.fraction)
+            // 并行校验/下载：每个并发槽一行「文件名 + 细进度条」。
+            // 直接用原生 linear ProgressView + small 控件尺寸：与主进度条同材质/圆角/配色，仅更细。
+            // 下载并发 8-16 时条目多，限高滚动避免撑变形面板
+            if !model.slots.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(model.slots) { slot in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(slot.name).font(.caption2).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle)
+                                ProgressView(value: min(1, max(0, slot.fraction)))
+                                    .controlSize(.small)
+                                    .animation(.linear(duration: 0.25), value: slot.fraction)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 1)
                 }
-            }
-            if let cancel {
-                Button("取消修复", role: .cancel, action: cancel)
+                .frame(maxHeight: 116)
             }
         }
     }

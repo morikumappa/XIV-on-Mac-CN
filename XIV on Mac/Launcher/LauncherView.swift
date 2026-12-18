@@ -555,15 +555,30 @@ struct LauncherView: View {
                         horizontal: false, vertical: true)
                 }
                 if model.phase == .patching {
-                    // CN 增量更新（sdoV3Updating）提供取消入口（P0-2）；国际服补丁链路不传
-                    PatchProgressView(
-                        model: model.patcher,
-                        cancel: model.sdoV3Updating ? { model.cancelSdoV3Update() } : nil
-                    )
+                    // CN 增量更新进度；取消入口在面板下缘（下方按钮）
+                    PatchProgressView(model: model.patcher)
                 }
                 if model.phase == .repairing {
-                    // P2-9：菜单修复提供取消入口（phase == .repairing 仅国服使用）
-                    RepairProgressView(model: model.repairer, cancel: { model.cancelSdoRepair() })
+                    // 菜单修复进度（校验+下载槽位条）；取消入口在面板下缘（下方按钮）
+                    RepairProgressView(model: model.repairer)
+                }
+                Spacer(minLength: 0)
+                // 取消入口：对齐「选择已保存登录账号」按钮设计（玻璃次级 + large + 全宽），
+                // 固定在面板下缘，修复/更新两态同一位置
+                if model.phase == .patching && model.sdoV3Updating {
+                    // CN 增量更新（P0-2）提供取消入口；国际服补丁链路不显示
+                    Button { model.cancelSdoV3Update() } label: {
+                        Text("取消更新").frame(maxWidth: .infinity)
+                    }
+                    .xomOutlinedSecondaryButton()
+                    .controlSize(.large)
+                }
+                if model.phase == .repairing {
+                    Button { model.cancelSdoRepair() } label: {
+                        Text("取消下载").frame(maxWidth: .infinity)
+                    }
+                    .xomOutlinedSecondaryButton()
+                    .controlSize(.large)
                 }
             }
             .padding(.vertical, 14)
