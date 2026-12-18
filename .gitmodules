@@ -8,4 +8,4 @@
 [submodule "XIV on Mac/XIVLauncher-CN/source"]
 	path = XIV on Mac/XIVLauncher-CN/source
 	url = git@github.com:morikumappa/FFXIVQuickLauncher.git
-	branch = cn-de-windows
+	branch = xivlauncher-cn

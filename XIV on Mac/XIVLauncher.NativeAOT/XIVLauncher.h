@@ -54,7 +54,8 @@ const char *tryGameSetDownloadSpeedLimit(double mbPerSec);
    返回 {"State":"up-to-date|needs-update","CurrentVersion":…,"TargetVersion":…,"Packages":[{"Name":…,"From":…,"To":…,"VersionView":…}]} */
 const char *tryGameV3CheckUpdate(const char *gamePath);
 
-/* CN V3 增量更新执行：版本图计划 → 增量 zip 下载 → vcdiff 应用（需 AppSupport/XIV on Mac/lib/libxivlauncher_xdelta_shim.dylib）。
+/* CN V3 增量更新执行：版本图计划 → 增量 zip 下载 → vcdiff 应用。shim dylib 解析顺序：
+   AppSupport/XIV on Mac CN/lib/（手动覆盖）→ app 包内 Frameworks/（构建阶段 Embed Libraries 复制并签名）→ AppContext.BaseDirectory。
    阻塞式；进度用 tryGameV3UpdateProgress 轮询。返回 {"State":"ok|up-to-date|shim-missing",…} */
 const char *tryGameV3Update(const char *gamePath);
 

@@ -58,6 +58,7 @@
 		5049B9B0283BF89400463A2B /* LoginResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5049B9AF283BF89400463A2B /* LoginResult.swift */; };
 		5049B9B3283CFEC600463A2B /* libsteam_api64.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 5049B9B2283CFEC600463A2B /* libsteam_api64.dylib */; };
 		5049B9B4283CFEC600463A2B /* libsteam_api64.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 5049B9B2283CFEC600463A2B /* libsteam_api64.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		CDED00000000000000000001 /* libxivlauncher_xdelta_shim.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = CDED00000000000000000002 /* libxivlauncher_xdelta_shim.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		50511EC52770E085003A1E9F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50511EC42770E085003A1E9F /* AppDelegate.swift */; };
 		50511EC72770E085003A1E9F /* InstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50511EC62770E085003A1E9F /* InstallerView.swift */; };
 		50511EC92770E087003A1E9F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 50511EC82770E087003A1E9F /* Assets.xcassets */; };
@@ -100,6 +101,7 @@
 			files = (
 				5049B9B4283CFEC600463A2B /* libsteam_api64.dylib in Embed Libraries */,
 				503B819628391054006197C1 /* XIVLauncher.NativeAOT.dylib in Embed Libraries */,
+				CDED00000000000000000001 /* libxivlauncher_xdelta_shim.dylib in Embed Libraries */,
 			);
 			name = "Embed Libraries";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -151,6 +153,7 @@
 		C0DE000000000000000000B4 /* SdoPushSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdoPushSheet.swift; sourceTree = "<group>"; };
 		502A18E827AACEFE00144AB9 /* LauncherModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherModel.swift; sourceTree = "<group>"; };
 		503B819428391054006197C1 /* XIVLauncher.NativeAOT.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = XIVLauncher.NativeAOT.dylib; path = "XIV on Mac/XIVLauncher.NativeAOT/XIVLauncher.NativeAOT.dylib"; sourceTree = "<group>"; };
+		CDED00000000000000000002 /* libxivlauncher_xdelta_shim.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libxivlauncher_xdelta_shim.dylib; path = "XIV on Mac/XIVLauncher-CN/source/src/XIVLauncher.XdeltaShim/target/release/libxivlauncher_xdelta_shim.dylib"; sourceTree = "<group>"; };
 		503B819928394341006197C1 /* XIVLauncher.NativeAOT.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = XIVLauncher.NativeAOT.dylib; sourceTree = "<group>"; };
 		503B819A28394341006197C1 /* module.modulemap */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = "sourcecode.module-map"; path = module.modulemap; sourceTree = "<group>"; };
 		503B819B28394341006197C1 /* XIVLauncher.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = XIVLauncher.h; sourceTree = "<group>"; };
@@ -252,6 +255,7 @@
 			children = (
 				5049B9B2283CFEC600463A2B /* libsteam_api64.dylib */,
 				503B819428391054006197C1 /* XIVLauncher.NativeAOT.dylib */,
+				CDED00000000000000000002 /* libxivlauncher_xdelta_shim.dylib */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
