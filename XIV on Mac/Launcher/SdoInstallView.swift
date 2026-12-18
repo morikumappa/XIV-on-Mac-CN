@@ -4,6 +4,9 @@
 //
 //  CN：全新安装导引。检测到游戏目录无 ffxiv_dx11.exe 时弹出（sdoStartGame 检查，
 //  对齐上游 login() 的 FFXIVLoginError.noInstall → InstallerView 行为）。
+//  UI 对齐上游 InstallerView 向导设计（ToolHeader + 步骤指示器 + 玻璃选项卡 + 底部
+//  取消/上一步/主按钮），去掉上游第 1 步 License（国服无平台/试用选择），
+//  保留 体验（卫月/原版）→ 游戏文件 两步。
 //  下载复用 V3 按清单修复通道（SdoSignedDownloader：签名 URL + MD5 校验 + 原子替换，
 //  幂等可中断重跑，中断后已下载文件自动跳过）；上游 InstallerView 的联网下载源是
 //  国际服 Square Enix CDN，对国服不可用，故不照搬。
@@ -17,6 +20,8 @@ struct SdoInstallView: View {
     /// （能弹出本导引说明 gamePath 下未装游戏，用它做初值是安全的）
     @State private var targetDir: URL = Settings.gamePath
     @State private var selectingDir = false
+    @State private var step = 0
+    @State private var dalamud = Settings.dalamudEnabled
     @State private var planText: String?
     @State private var running = false
     @State private var fraction: Double = 0
@@ -26,10 +31,111 @@ struct SdoInstallView: View {
     @State private var pollTask: Task<Void, Never>?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            ToolHeader(
+                title: "欢迎使用 XIV on Mac",
+                subtitle: "检测到尚未安装游戏。一点设置，即可进入艾欧泽亚。",
+                symbol: "sparkles")
+            HStack(spacing: 8) {
+                stepLabel("体验", number: 0)
+                Rectangle().fill(.primary.opacity(0.12)).frame(height: 1)
+                stepLabel("游戏文件", number: 1)
+            }
+            Group {
+                switch step {
+                case 0: experience
+                default: files
+                }
+            }.frame(maxWidth: .infinity, minHeight: 285, alignment: .topLeading)
+            Divider()
+            HStack {
+                if running {
+                    // 下载以小时计，执行中必须保留取消入口（占上游 Cancel 的位置）
+                    Button("取消下载") { cancelInstall() }
+                } else if !done {
+                    Button("取消", role: .cancel) { model.sheet = nil }
+                }
+                Spacer()
+                if done {
+                    Button("启动游戏") {
+                        model.sheet = nil
+                        model.sdoStartGame()
+                    }
+                    .xomPrimaryButton()
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    if step > 0 {
+                        Button("上一步") { step -= 1 }.disabled(running)
+                    }
+                    Button(step < 1 ? "下一步" : "开始下载") {
+                        if step < 1 {
+                            step = 1
+                        } else {
+                            startInstall()
+                        }
+                    }
+                    .xomPrimaryButton()
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(running)
+                }
+            }
+        }
+        .padding(32).frame(width: 620)
+        .interactiveDismissDisabled(running)
+        .fileImporter(isPresented: $selectingDir, allowedContentTypes: [.folder]) {
+            result in
+            if case .success(let url) = result { targetDir = url }
+            planText = nil
+        }
+        .onDisappear {
+            // 导引被关掉时不能让 110GB 下载变成没有取消入口的孤儿任务
+            pollTask?.cancel()
+            if running { try? SdoBridge.repairCancel() }
+        }
+    }
+
+    /// 步骤指示器（对齐上游 InstallerView.stepLabel）：编号圆点 + 连接线
+    private func stepLabel(_ title: LocalizedStringKey, number: Int)
+        -> some View
+    {
+        HStack(spacing: 8) {
+            Text("\(number + 1)").font(.caption.bold()).frame(
+                width: 25, height: 25
+            )
+            .background(
+                number <= step ? XOMStyle.accent : .secondary.opacity(0.15),
+                in: Circle()
+            )
+            .foregroundStyle(number <= step ? .white : .secondary)
+            Text(title).font(.caption.weight(step == number ? .bold : .regular))
+        }.fixedSize()
+    }
+
+    /// 第 1 步「体验」：卫月/原版选择（对齐上游 Experience 步的玻璃选项卡）
+    private var experience: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("选择你的冒险方式。").font(.title2.bold())
+            option(
+                "启动卫月插件支持",
+                subtitle: "可随时在设置中关闭卫月",
+                symbol: "puzzlepiece.extension", selected: dalamud
+            ) { dalamud = true }
+            option(
+                "启动原版游戏",
+                subtitle: "以后可以再启用卫月",
+                symbol: "gamecontroller", selected: !dalamud
+            ) { dalamud = false }
+            Text("卫月（Dalamud）提供插件加载能力，选择会在开始下载时保存。")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// 第 2 步「游戏文件」：安装位置 + 下载进度（下载走盛趣 CDN 全量清单）
+    private var files: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("安装《最终幻想14》国服客户端").font(.headline)
+            Text("下载游戏文件").font(.title2.bold())
             Text(
-                "检测到尚未安装游戏。将按盛趣官方文件清单全量下载约 110 GB 游戏文件（下载时间取决于网络速度）。中途退出可随时重新开始，已下载的文件会自动跳过。"
+                "将按盛趣官方文件清单全量下载约 110 GB 游戏文件（下载时间取决于网络速度）。中途退出可随时重新开始，已下载的文件会自动跳过。"
             )
             .font(.callout).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -74,43 +180,30 @@ struct SdoInstallView: View {
             if done {
                 Text("安装完成！").font(.callout).foregroundStyle(.green)
             }
+        }
+    }
 
-            Spacer(minLength: 0)
-
-            HStack {
-                Spacer(minLength: 0)
-                if !running && !done {
-                    Button("取消") { model.sheet = nil }
-                    Button("开始下载") { startInstall() }
-                        .xomPrimaryButton()
-                        .keyboardShortcut(.defaultAction)
+    /// 玻璃选项卡（对齐上游 InstallerView.option）
+    private func option(
+        _ title: LocalizedStringKey, subtitle: LocalizedStringKey,
+        symbol: String, selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 15) {
+                Image(systemName: symbol).font(.title2).frame(width: 30)
+                    .foregroundStyle(XOMStyle.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).fontWeight(.semibold)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
                 }
-                if running {
-                    Button("取消下载") { cancelInstall() }
-                }
-                if done {
-                    Button("启动游戏") {
-                        model.sheet = nil
-                        model.sdoStartGame()
-                    }
-                    .xomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .padding(24)
-        .frame(width: 480)
-        .fileImporter(isPresented: $selectingDir, allowedContentTypes: [.folder]) {
-            result in
-            if case .success(let url) = result { targetDir = url }
-            planText = nil
-        }
-        .interactiveDismissDisabled(running)
-        .onDisappear {
-            // 导引被关掉时不能让 110GB 下载变成没有取消入口的孤儿任务
-            pollTask?.cancel()
-            if running { try? SdoBridge.repairCancel() }
-        }
+                Spacer()
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(
+                        selected ? XOMStyle.accent : .secondary)
+            }.padding(18).contentShape(Rectangle())
+        }.buttonStyle(.plain).xomGlass(radius: 16, interactive: true)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func cancelInstall() {
@@ -124,6 +217,7 @@ struct SdoInstallView: View {
         running = true
         fraction = 0
         progressText = "准备中…"
+        Settings.dalamudEnabled = dalamud
         Task {
             defer {
                 running = false
