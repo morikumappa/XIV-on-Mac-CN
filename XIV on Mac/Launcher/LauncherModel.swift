@@ -662,7 +662,7 @@ final class LauncherModel: ObservableObject {
         guard !sdoRepairing, !sdoCheckingIntegrity else { return }
         sdoRepairing = true
         phase = .repairing
-        status = "正在修复游戏文件…"
+        status = "正在校验游戏文件完整性…"
         let polling = Task { [weak self] in
             // 速度采样：同 SdoInstallView 下载区——瞬时速率 EMA（α=0.25）平滑，时间常数约 1s，
             // 改限速后新速率也 ~1s 内跟上；ETA 分钟粒度防跳动
@@ -675,8 +675,13 @@ final class LauncherModel: ObservableObject {
                 SdoBridge.setDownloadSpeedLimit()
                 if let p = SdoBridge.repairProgress(), p.Total > 0 {
                     let fraction = min(1, max(0, Double(p.Done) / Double(p.Total)))
+                    // 2026-12-19：修复预检改为全量 MD5（完整性优先），校验阶段单独成相位显示，
+                    // 否则分钟到几十分钟的静默期会让用户以为卡死
+                    let verifying = p.Phase == "verify"
                     var text =
-                        "正在修复游戏文件 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                        verifying
+                        ? "正在校验游戏文件完整性 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                        : "正在修复游戏文件 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
                     let now = Date()
                     if let s = lastSample {
                         let dt = now.timeIntervalSince(s.time)
@@ -705,7 +710,7 @@ final class LauncherModel: ObservableObject {
                         }
                     }
                     await MainActor.run {
-                        self.repairer.cnSet(status: text, file: "", progress: fraction)
+                        self.repairer.cnSet(status: text, file: verifying ? (p.File ?? "") : "", progress: fraction)
                         self.status = text
                     }
                 }

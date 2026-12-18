@@ -185,8 +185,11 @@ struct SdoInstallView: View {
                         SdoBridge.setDownloadSpeedLimit()
                         if let p = SdoBridge.repairProgress(), p.Total > 0 {
                             let f = min(1, max(0, Double(p.Done) / Double(p.Total)))
+                            // Phase=verify（全新安装覆盖已有目录时的预检 MD5）与 download 共用同一进度管道
                             var text =
-                                "正在下载 \(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))"
+                                p.Phase == "verify"
+                                ? "正在校验游戏文件完整性 \(Int(f * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                                : "正在下载 \(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))"
                             let now = Date()
                             if let s = lastSample {
                                 let dt = now.timeIntervalSince(s.time)

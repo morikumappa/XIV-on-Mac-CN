@@ -112,6 +112,9 @@ struct SdoRepairOutcome: Codable {
 }
 
 struct SdoRepairProgressOutcome: Codable {
+    /// verify = 预检逐文件 MD5（File=当前校验文件）/ download = 重下替换 / idle = 无任务
+    let Phase: String?
+    let File: String?
     let Done: Int64
     let Total: Int64
 }
