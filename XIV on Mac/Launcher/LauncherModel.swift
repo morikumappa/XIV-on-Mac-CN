@@ -911,6 +911,9 @@ final class LauncherModel: ObservableObject {
                 launched = true
                 status = "游戏运行中"
                 phase = .playing
+                // 与上游 LauncherModel 启动路径对齐：游戏拉起成功后隐藏启动器
+                // （退出侧 gameExited 的 NSApp.unhide 依赖这一半，之前只对齐了一半）
+                NSApp.hide(nil)
                 if let launchedPid {
                     runningGames += 1
                     Task { await sdoMonitor(pid: launchedPid, waitsForExitCode: true) }
