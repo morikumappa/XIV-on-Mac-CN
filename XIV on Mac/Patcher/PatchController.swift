@@ -190,6 +190,8 @@ private enum PatchDownloadService {
 
 struct PatchProgressView: View {
     @ObservedObject var model: PatchController
+    /// CN 增量更新（P0-2）专用取消入口；国际服补丁不传，不显示按钮
+    var cancel: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Downloading", systemImage: "arrow.down.circle").font(
@@ -214,6 +216,10 @@ struct PatchProgressView: View {
                 .middle
             ).foregroundStyle(
                 .secondary)
+            if let cancel {
+                Divider()
+                Button("取消更新", role: .cancel, action: cancel)
+            }
         }
     }
 }

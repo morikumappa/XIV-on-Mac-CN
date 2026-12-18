@@ -775,6 +775,15 @@ final class LauncherModel: ObservableObject {
     /// V3 增量更新核心（阻塞式）：返回结果状态（ok / up-to-date / shim-missing / 其他 / error）。
     /// 错误内部消化为 notice + "error"，供启动链判断是否继续启动。
     /// 进度轮询（250ms，同上游 RepairController 模式）灌入原版 PatchProgressView。
+    /// P0-2：取消增量更新（UI 入口）。粒度=停止派发新任务并中断下载，当前合并中的文件完成后停
+    /// （shim 无取消接口）；已完成的包保留在 patchstore，重新点击更新可续跑。
+    func cancelSdoV3Update() {
+        guard sdoV3Updating else { return }
+        CNLog.sdo.notice("用户取消 V3 增量更新")
+        status = "正在取消更新…"
+        try? SdoBridge.v3UpdateCancel()
+    }
+
     private func sdoV3UpdateRun() async -> String {
         sdoV3Updating = true
         status = "正在更新游戏…"
@@ -821,6 +830,10 @@ final class LauncherModel: ObservableObject {
                 notice = AppNotice(
                     "更新完成",
                     "V3 增量更新已应用 \(result.PackagesApplied) 个包。")
+            case "cancelled":
+                // P0-2：用户取消。已完成的包保留在 patchstore（.done 标记），重跑不重下不重复合并
+                await MainActor.run { patcher.cnFinish() }
+                status = "更新已中断，可重新点击更新继续"
             case "up-to-date":
                 status = "游戏已是最新"
             case "shim-missing":

@@ -62,6 +62,10 @@ const char *tryGameV3Update(const char *gamePath);
 /* CN V3 增量更新进度轮询：{"Phase":…,"File":…,"Progress":n,"Total":n,"Speed":n} */
 const char *tryGameV3UpdateProgress(void);
 
+/* CN V3 增量更新取消（P0-2）：tryGameV3Update 会以 {"State":"cancelled","PackagesApplied":N,…} 返回；
+   取消粒度=停止派发新任务并中断下载，当前合并中的文件完成后停。返回 {"Ok":true} */
+const char *tryGameV3UpdateCancel(void);
+
 unsigned char getDalamudInstallState(void);
 
 const char *startGame(const char *loginResult, bool dalamudOk);

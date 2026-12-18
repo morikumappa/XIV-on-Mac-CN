@@ -555,7 +555,11 @@ struct LauncherView: View {
                         horizontal: false, vertical: true)
                 }
                 if model.phase == .patching {
-                    PatchProgressView(model: model.patcher)
+                    // CN 增量更新（sdoV3Updating）提供取消入口（P0-2）；国际服补丁链路不传
+                    PatchProgressView(
+                        model: model.patcher,
+                        cancel: model.sdoV3Updating ? { model.cancelSdoV3Update() } : nil
+                    )
                 }
                 if model.phase == .repairing {
                     RepairProgressView(model: model.repairer)

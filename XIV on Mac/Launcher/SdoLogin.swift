@@ -366,6 +366,15 @@ enum SdoBridge {
         return try? call(payload, as: SdoV3ProgressOutcome.self)
     }
 
+    /// 取消进行中的 V3 增量更新（P0-2）：v3Update 会以 State="cancelled" 快速返回；
+    /// 已完成的包保留在 patchstore 以支持续跑。粒度=停止派发新任务，当前合并中的文件完成后停。
+    static func v3UpdateCancel() throws {
+        let payload = read(tryGameV3UpdateCancel())
+        do { _ = try call(payload, as: SdoCancelOutcome.self)
+            sdoLog.notice("v3UpdateCancel → ok")
+        } catch { logPayload(payload, ok: false); throw error }
+    }
+
     /// §6.5 错误串映射：后端已是中文的直通，技术性报错换成中文说明
     private static func localized(_ raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
