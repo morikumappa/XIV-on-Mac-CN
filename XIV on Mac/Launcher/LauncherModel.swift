@@ -658,7 +658,10 @@ final class LauncherModel: ObservableObject {
     /// P5 修复工具（V3 按清单修复）：校验 → mismatch 文件签名下载 → MD5 校验 → 原子替换。
     /// 触发位置与 xom 原版一致：菜单栏「修复游戏文件」（校验+重下一体，原版无独立完整性校验入口）。
     /// 修复期间 phase = .repairing，进度轮询（250ms，同上游模式）灌入原版 RepairProgressView。
-    func sdoRepairGame() {
+    /// asInstall：全新安装导引交接来的下载（SdoInstallView 只做预检+收集，下载在主面板进行，
+    /// 下载期间用户可浏览新闻/横幅——对齐上游「sheet 收集、进度在主面板」的交互），
+    /// 状态/通知文案换成安装语境，通道本身与修复完全一致（幂等可续跑）。
+    func sdoRepairGame(asInstall: Bool = false) {
         guard !sdoRepairing, !sdoCheckingIntegrity else { return }
         sdoRepairing = true
         phase = .repairing
@@ -678,10 +681,11 @@ final class LauncherModel: ObservableObject {
                     // 2026-12-19：修复预检改为全量 MD5（完整性优先），校验阶段单独成相位显示，
                     // 否则分钟到几十分钟的静默期会让用户以为卡死
                     let verifying = p.Phase == "verify"
+                    let downloadVerb = asInstall ? "正在下载游戏文件" : "正在修复游戏文件"
                     var text =
                         verifying
                         ? "正在校验游戏文件完整性 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
-                        : "正在修复游戏文件 \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
+                        : "\(downloadVerb) \(Int(fraction * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
                     let now = Date()
                     if let s = lastSample {
                         let dt = now.timeIntervalSince(s.time)
@@ -736,26 +740,41 @@ final class LauncherModel: ObservableObject {
                 let result = try await backgroundWork { try SdoBridge.repairFiles() }
                 switch result.State {
                 case "ok":
-                    status = "修复完成（\(result.Repaired) 个文件）"
+                    status = asInstall
+                        ? "游戏安装完成（下载 \(result.Repaired) 个文件）"
+                        : "修复完成（\(result.Repaired) 个文件）"
                     notice = AppNotice(
-                        "修复完成",
-                        "已按官方清单重下并替换 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))）。")
+                        asInstall ? "安装完成" : "修复完成",
+                        asInstall
+                            ? "已按官方清单下载 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))），可点击「启动游戏」进入游戏。"
+                            : "已按官方清单重下并替换 \(result.Repaired) 个文件（\(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file))）。")
                 case "partial":
-                    status = "部分修复（\(result.Repaired) 成功 / \(result.Failed) 失败）"
+                    status = asInstall
+                        ? "部分文件下载失败（\(result.Repaired) 成功 / \(result.Failed) 失败）"
+                        : "部分修复（\(result.Repaired) 成功 / \(result.Failed) 失败）"
                     notice = AppNotice(
-                        "部分文件修复失败",
-                        "\(result.Repaired) 个文件已修复，\(result.Failed) 个失败。\n失败文件清单见日志，可重试（修复是幂等的）。")
+                        asInstall ? "部分文件下载失败" : "部分文件修复失败",
+                        asInstall
+                            ? "\(result.Repaired) 个文件已下载，\(result.Failed) 个失败。重新点击「启动游戏」打开安装导引可继续（已下载文件自动跳过）。"
+                            : "\(result.Repaired) 个文件已修复，\(result.Failed) 个失败。\n失败文件清单见日志，可重试（修复是幂等的）。")
                 case "cancelled":
                     // P2-9：用户取消；已完成的替换保留，修复幂等可重跑
-                    status = "修复已取消"
+                    status = asInstall ? "安装已取消" : "修复已取消"
+                    if asInstall {
+                        notice = AppNotice(
+                            "安装已取消",
+                            "\(result.Repaired) 个文件已保留。重新点击「启动游戏」打开安装导引即可继续下载（已下载文件自动跳过）。")
+                    }
                 case "disk-full":
                     status = "磁盘空间不足"
                     notice = AppNotice(
                         "磁盘空间不足",
-                        "修复需要约 \(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file)) 加 1 GB 余量，请清理空间后重试。")
+                        "\(asInstall ? "安装" : "修复")需要约 \(ByteCountFormatter.string(fromByteCount: result.TotalBytes, countStyle: .file)) 加 1 GB 余量，请清理空间后重试。")
                 default:
-                    status = "修复失败"
-                    notice = AppNotice("修复失败", "所有文件下载或校验失败，详见日志。可稍后重试。")
+                    status = asInstall ? "安装失败" : "修复失败"
+                    notice = AppNotice(
+                        asInstall ? "安装失败" : "修复失败",
+                        "所有文件下载或校验失败，详见日志。\(asInstall ? "重新点击「启动游戏」可重试。" : "可稍后重试。")")
                 }
             } catch let error as SdoError {
                 CNLog.sdo.error("repair 失败：\(error.message, privacy: .public)")

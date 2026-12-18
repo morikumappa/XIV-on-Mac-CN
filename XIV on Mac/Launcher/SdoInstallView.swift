@@ -7,9 +7,11 @@
 //  UI 对齐上游 InstallerView 向导设计（ToolHeader + 步骤指示器 + 玻璃选项卡 + 底部
 //  取消/上一步/主按钮），去掉上游第 1 步 License（国服无平台/试用选择），
 //  保留 体验（卫月/原版）→ 游戏文件 两步。
-//  下载复用 V3 按清单修复通道（SdoSignedDownloader：签名 URL + MD5 校验 + 原子替换，
-//  幂等可中断重跑，中断后已下载文件自动跳过）；上游 InstallerView 的联网下载源是
-//  国际服 Square Enix CDN，对国服不可用，故不照搬。
+//  交互也对齐上游「sheet 只收集、进度在主面板」：本面板只做目录选择、清单预检与
+//  磁盘预检，开始下载即交接给主面板（sdoRepairGame(asInstall: true)，同一 V3 修复
+//  通道：签名 URL + MD5 校验 + 原子替换，幂等可中断重跑）——下载期间用户可浏览
+//  新闻/横幅，取消按钮在面板下缘。上游的联网下载源是国际服 Square Enix CDN，
+//  对国服不可用，故下载通道不照搬。
 //
 
 import SwiftUI
@@ -22,13 +24,9 @@ struct SdoInstallView: View {
     @State private var selectingDir = false
     @State private var step = 0
     @State private var dalamud = Settings.dalamudEnabled
+    @State private var checking = false
     @State private var planText: String?
-    @State private var running = false
-    @State private var fraction: Double = 0
-    @State private var progressText: String?
-    @State private var done = false
     @State private var errorText: String?
-    @State private var pollTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -49,48 +47,28 @@ struct SdoInstallView: View {
             }.frame(maxWidth: .infinity, minHeight: 285, alignment: .topLeading)
             Divider()
             HStack {
-                if running {
-                    // 下载以小时计，执行中必须保留取消入口（占上游 Cancel 的位置）
-                    Button("取消下载") { cancelInstall() }
-                } else if !done {
-                    Button("取消", role: .cancel) { model.sheet = nil }
-                }
+                Button("取消", role: .cancel) { model.sheet = nil }
                 Spacer()
-                if done {
-                    Button("启动游戏") {
-                        model.sheet = nil
-                        model.sdoStartGame()
-                    }
-                    .xomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    if step > 0 {
-                        Button("上一步") { step -= 1 }.disabled(running)
-                    }
-                    Button(step < 1 ? "下一步" : "开始下载") {
-                        if step < 1 {
-                            step = 1
-                        } else {
-                            startInstall()
-                        }
-                    }
-                    .xomPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(running)
+                if step > 0 {
+                    Button("上一步") { step -= 1 }.disabled(checking)
                 }
+                Button(step < 1 ? "下一步" : "开始下载") {
+                    if step < 1 {
+                        step = 1
+                    } else {
+                        startInstall()
+                    }
+                }
+                .xomPrimaryButton()
+                .keyboardShortcut(.defaultAction)
+                .disabled(checking)
             }
         }
         .padding(32).frame(width: 620)
-        .interactiveDismissDisabled(running)
         .fileImporter(isPresented: $selectingDir, allowedContentTypes: [.folder]) {
             result in
             if case .success(let url) = result { targetDir = url }
             planText = nil
-        }
-        .onDisappear {
-            // 导引被关掉时不能让 110GB 下载变成没有取消入口的孤儿任务
-            pollTask?.cancel()
-            if running { try? SdoBridge.repairCancel() }
         }
     }
 
@@ -130,12 +108,12 @@ struct SdoInstallView: View {
         }
     }
 
-    /// 第 2 步「游戏文件」：安装位置 + 下载进度（下载走盛趣 CDN 全量清单）
+    /// 第 2 步「游戏文件」：安装位置选择 + 清单预检；下载在主面板进行
     private var files: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("下载游戏文件").font(.title2.bold())
             Text(
-                "将按盛趣官方文件清单全量下载约 110 GB 游戏文件（下载时间取决于网络速度）。中途退出可随时重新开始，已下载的文件会自动跳过。"
+                "将按盛趣官方文件清单全量下载约 110 GB 游戏文件。点击「开始下载」后本窗口关闭，下载进度显示在启动器主面板——期间可正常浏览新闻与公告，取消按钮在面板下缘。中断退出可随时重新开始，已下载的文件会自动跳过。"
             )
             .font(.callout).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -151,23 +129,21 @@ struct SdoInstallView: View {
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button("选择…") { selectingDir = true }
-                        .disabled(running)
+                        .disabled(checking)
                 }
             }
             .padding(10)
             .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
 
-            if let planText {
-                Text(planText).font(.caption).foregroundStyle(.secondary)
+            if checking {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在检查游戏文件…").font(.caption).foregroundStyle(.secondary)
+                }
             }
 
-            if running {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: fraction)
-                    if let progressText {
-                        Text(progressText).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+            if let planText {
+                Text(planText).font(.caption).foregroundStyle(.secondary)
             }
 
             if let errorText {
@@ -175,10 +151,6 @@ struct SdoInstallView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if done {
-                Text("安装完成！").font(.callout).foregroundStyle(.green)
             }
         }
     }
@@ -206,23 +178,15 @@ struct SdoInstallView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func cancelInstall() {
-        // repairFiles 会以 State="cancelled" 快速返回，UI 状态在结果分支里归位
-        try? SdoBridge.repairCancel()
-    }
-
+    /// 预检 + 交接：清单比对给出待下载量、磁盘空间预检，全过才切全局目录并关闭本窗口，
+    /// 下载交给主面板 sdoRepairGame(asInstall: true)——错误都留在本面板展示，交接后不再回头
     private func startInstall() {
         errorText = nil
         planText = nil
-        running = true
-        fraction = 0
-        progressText = "准备中…"
+        checking = true
         Settings.dalamudEnabled = dalamud
         Task {
-            defer {
-                running = false
-                pollTask?.cancel()
-            }
+            defer { checking = false }
             do {
                 // V3 修复导出要求目录存在；清单路径 game\ 前缀对应本地 <gamePath>/game/
                 try FileManager.default.createDirectory(
@@ -240,8 +204,11 @@ struct SdoInstallView: View {
                 }
                 if problems.isEmpty {
                     await MainActor.run {
-                        done = true
-                        fraction = 1
+                        model.sheet = nil
+                        model.status = "游戏文件已就绪"
+                        model.notice = AppNotice(
+                            "无需下载",
+                            "检测到游戏文件与官方清单一致，可直接点击「启动游戏」进入游戏。")
                     }
                     return
                 }
@@ -258,7 +225,6 @@ struct SdoInstallView: View {
                     free < bytes + 1_000_000_000
                 {
                     await MainActor.run {
-                        model.status = "磁盘空间不足"
                         errorText =
                             "目标磁盘剩余空间不足：需约 \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))，仅剩 \(ByteCountFormatter.string(fromByteCount: Int64(free), countStyle: .file))。请清理空间或更换安装位置。"
                     }
@@ -268,105 +234,15 @@ struct SdoInstallView: View {
                 // 预检通过才切换全局游戏目录：空间不足报错时不能丢掉用户原来的目录
                 Settings.gamePath = targetDir
 
-                pollTask = Task {
-                    // 速度采样：每 tick 算瞬时速率，EMA（α=0.25）平滑，时间常数约 1s——
-                    // 比固定窗口差分平稳；改限速后新速率也 ~1s 内跟上
-                    var lastSample: (bytes: Int64, time: Date)?
-                    var emaSpeed: Double = 0
-                    var speedPerSec: Int64 = 0
-                    while !Task.isCancelled {
-                        // 每个轮询周期同步一次限速设置（下载中改设置约 250ms 内生效）
-                        SdoBridge.setDownloadSpeedLimit()
-                        if let p = SdoBridge.repairProgress(), p.Total > 0 {
-                            let f = min(1, max(0, Double(p.Done) / Double(p.Total)))
-                            // Phase=verify（全新安装覆盖已有目录时的预检 MD5）与 download 共用同一进度管道
-                            var text =
-                                p.Phase == "verify"
-                                ? "正在校验游戏文件完整性 \(Int(f * 100))%（\(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))）"
-                                : "正在下载 \(ByteCountFormatter.string(fromByteCount: p.Done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: p.Total, countStyle: .file))"
-                            let now = Date()
-                            if let s = lastSample {
-                                let dt = now.timeIntervalSince(s.time)
-                                if dt > 0.1 {
-                                    let instant = Double(p.Done - s.bytes) / dt
-                                    emaSpeed =
-                                        emaSpeed <= 0
-                                        ? instant : emaSpeed * 0.75 + instant * 0.25
-                                    speedPerSec = max(0, Int64(emaSpeed))
-                                    lastSample = (p.Done, now)
-                                }
-                            } else {
-                                lastSample = (p.Done, now)
-                            }
-                            if speedPerSec > 0 {
-                                text +=
-                                    "，\(ByteCountFormatter.string(fromByteCount: speedPerSec, countStyle: .file))/秒"
-                                // ETA 按分钟粒度四舍五入：秒级数字每秒跳动视觉太噪，分钟级基本稳定
-                                let remaining = max(0, p.Total - p.Done)
-                                let secs = Int64(Double(remaining) / Double(speedPerSec))
-                                let minutes = Int((Double(secs) / 60).rounded())
-                                let eta: String
-                                if minutes >= 60 {
-                                    let h = minutes / 60, m = minutes % 60
-                                    eta = m > 0 ? "约 \(h) 小时 \(m) 分钟" : "约 \(h) 小时"
-                                } else if minutes >= 1 {
-                                    eta = "约 \(minutes) 分钟"
-                                } else {
-                                    eta = "不足 1 分钟"
-                                }
-                                text += "，预计下载时间：\(eta)"
-                            }
-                            await MainActor.run {
-                                // 取消后丢弃在途轮询帧，避免旧进度文本覆盖结果状态
-                                guard !Task.isCancelled else { return }
-                                fraction = f
-                                progressText = text
-                                model.status = text
-                            }
-                        }
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                    }
-                }
-
-                // 阻塞式全量下载（签名 URL + MD5 校验 + 原子替换，幂等）
-                let result = try await backgroundWork { try SdoBridge.repairFiles() }
+                // 交接主面板：sheet 关闭，phase = .repairing 显示校验/下载槽位条与取消按钮
                 await MainActor.run {
-                    switch result.State {
-                    case "ok":
-                        done = true
-                        fraction = 1
-                        progressText = nil
-                        model.status = "游戏安装完成"
-                    case "cancelled":
-                        progressText = nil
-                        fraction = 0
-                        model.status = "已取消下载"
-                        errorText =
-                            "已中断下载（\(result.Repaired) 个文件已保留）。可随时点击「开始下载」继续，已下载文件会自动跳过。"
-                        model.phase = .ready
-                    case "partial":
-                        model.status = "部分文件下载失败"
-                        errorText =
-                            "\(result.Repaired) 个文件已下载，\(result.Failed) 个失败。可点击「开始下载」重试（已下载文件自动跳过）。"
-                        model.phase = .ready
-                    default:
-                        model.status = "下载失败"
-                        errorText = "下载失败，请检查网络后重试（已下载文件会自动跳过）。"
-                        model.phase = .ready
-                    }
+                    model.sheet = nil
+                    model.sdoRepairGame(asInstall: true)
                 }
             } catch let error as SdoError {
-                await MainActor.run {
-                    model.status = "下载失败"
-                    errorText = error.message
-                    model.phase = .ready
-                }
+                await MainActor.run { errorText = error.message }
             } catch {
-                await MainActor.run {
-                    model.status = "下载失败"
-                    errorText = error.localizedDescription
-                    model.phase = .ready
-                }
+                await MainActor.run { errorText = error.localizedDescription }
             }
         }
     }
