@@ -121,7 +121,7 @@ struct RepairProgressView: View {
             ProgressView(value: model.progress)
             Text(model.status).font(.callout)
             Text(model.file).font(.caption).foregroundStyle(.secondary)
-                .lineLimit(2).truncationMode(
+                .lineLimit(4).truncationMode(
                     .middle)
             if let cancel {
                 Button("取消修复", role: .cancel, action: cancel)

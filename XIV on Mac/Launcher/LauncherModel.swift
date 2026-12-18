@@ -710,7 +710,17 @@ final class LauncherModel: ObservableObject {
                         }
                     }
                     await MainActor.run {
-                        self.repairer.cnSet(status: text, file: verifying ? (p.File ?? "") : "", progress: fraction)
+                        // 校验阶段：每个并发槽一行「文件名 单文件百分比」，缺槽（空文件名）不显示
+                        let fileText = verifying
+                            ? (p.Slots ?? [])
+                                .filter { $0.Total > 0 }
+                                .map { s in
+                                    let pct = min(100, max(0, Int(Double(s.Done) / Double(s.Total) * 100)))
+                                    return "\(s.File) \(pct)%"
+                                }
+                                .joined(separator: "\n")
+                            : ""
+                        self.repairer.cnSet(status: text, file: fileText, progress: fraction)
                         self.status = text
                     }
                 }
