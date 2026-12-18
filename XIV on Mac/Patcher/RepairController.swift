@@ -141,7 +141,8 @@ struct RepairProgressView: View {
             }
             // 并行校验/下载：每个并发槽一行「文件名 + 细进度条」。
             // 直接用原生 linear ProgressView + small 控件尺寸：与主进度条同材质/圆角/配色，仅更细。
-            // 下载并发 8-16 时条目多，限高滚动避免撑变形面板
+            // 滚动区贪婪填充状态行与取消按钮之间的剩余空间（Spacer 归零、按钮仍贴面板下缘），
+            // 条目再多也只是区内滚动，不挤压/拉伸其他元素
             if !model.slots.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
@@ -157,7 +158,7 @@ struct RepairProgressView: View {
                     }
                     .padding(.vertical, 1)
                 }
-                .frame(maxHeight: 116)
+                .frame(minHeight: 0, maxHeight: .infinity)
             }
         }
     }

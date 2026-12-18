@@ -575,7 +575,7 @@ struct LauncherView: View {
                 }
                 if model.phase == .repairing {
                     Button { model.cancelSdoRepair() } label: {
-                        Text("取消下载").frame(maxWidth: .infinity)
+                        Text("取消修复").frame(maxWidth: .infinity)
                     }
                     .xomOutlinedSecondaryButton()
                     .controlSize(.large)
