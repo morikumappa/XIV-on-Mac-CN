@@ -148,6 +148,7 @@ struct SdoInstallView: View {
                 )
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                targetDirRow
             case .copy:
                 Text(
                     "选择一个已有的国服游戏目录（含 game/ffxiv_dx11.exe），其中的文件会复制到安装位置；复制完成后按官方清单校验，只补齐缺失或不一致的文件，其余照常下载。"
@@ -175,6 +176,8 @@ struct SdoInstallView: View {
                 .padding(10)
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
 
+                targetDirRow
+
                 // 勾选框一行，说明文字另起一行与勾选框左缘对齐（放进 Toggle 标签里会挤在标题右侧）
                 Toggle(isOn: $copyMyGames) {
                     Text("同时复制角色配置文件（game/My Games）")
@@ -187,23 +190,6 @@ struct SdoInstallView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-
-            // 目标目录
-            VStack(alignment: .leading, spacing: 7) {
-                Text("安装位置").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Text(targetDir.path)
-                        .font(.caption)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("选择…") { selectingDir = true }
-                        .disabled(checking || copying)
-                }
-            }
-            .padding(10)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
 
             if copying {
                 HStack(spacing: 8) {
@@ -231,6 +217,25 @@ struct SdoInstallView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// 安装位置（两种来源模式共用，位于勾选框上方）
+    private var targetDirRow: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("安装位置").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(targetDir.path)
+                    .font(.caption)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                Button("选择…") { selectingDir = true }
+                    .disabled(checking || copying)
+            }
+        }
+        .padding(10)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
     }
 
     /// 玻璃选项卡（对齐上游 InstallerView.option）
