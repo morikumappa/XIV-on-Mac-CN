@@ -41,7 +41,7 @@ struct SdoInstallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             ToolHeader(
-                title: "欢迎使用 XIV on Mac",
+                title: "欢迎使用 XIV on Mac CN",
                 subtitle: "检测到尚未安装游戏。一点设置，即可进入艾欧泽亚。",
                 symbol: "sparkles")
             // 两步指示器：连接线适中宽度 + 整体居中（上游三步是全宽拉开的；两步
