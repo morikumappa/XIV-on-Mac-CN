@@ -178,17 +178,18 @@ struct SdoInstallView: View {
 
                 targetDirRow
 
-                // 勾选框一行，说明文字另起一行与勾选框左缘对齐（放进 Toggle 标签里会挤在标题右侧）
                 Toggle(isOn: $copyMyGames) {
-                    Text("同时复制角色配置文件（game/My Games）")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("同时复制角色配置文件（game/My Games）")
+                        Text(
+                            "包含系统设置、键位、宏、角色形象与截图等。取消勾选则目标目录保持全新配置，首次启动会预置国服化默认设置。"
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .toggleStyle(.checkbox)
                 .disabled(checking || copying)
-                Text(
-                    "包含系统设置、键位、宏、角色形象与截图等。取消勾选则目标目录保持全新配置，首次启动会预置国服化默认设置。"
-                )
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             }
 
             if copying {
