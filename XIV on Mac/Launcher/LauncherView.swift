@@ -547,8 +547,12 @@ struct LauncherView: View {
                     Text(
                         model.phase == .patching
                             ? String(localized: "Updating your game")
-                            // CN：修复通道标题直接用状态行（自带语境动词：安装下载时为"正在下载游戏文件"）
-                            : model.status
+                            // CN：修复通道大标题按语境固定（下载/修复），百分比细节只在
+                            // RepairProgressView 小字状态行——两处都显示 model.status 会重复
+                            : model.phase == .repairing
+                                ? (model.sdoRepairAsInstall
+                                    ? "正在下载游戏文件" : "正在修复游戏文件")
+                                : model.status
                     )
                     .font(.headline).fixedSize(
                         horizontal: false, vertical: true)
