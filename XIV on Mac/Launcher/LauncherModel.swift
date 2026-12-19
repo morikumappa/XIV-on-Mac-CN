@@ -96,6 +96,8 @@ final class LauncherModel: ObservableObject {
     @Published var sdoGameRunning = false
     @Published var sdoCheckingIntegrity = false
     @Published var sdoRepairing = false
+    /// 当前修复通道是否为安装语境（SdoInstallView 交接的下载）：决定「修复/下载」文案
+    @Published var sdoRepairAsInstall = false
     @Published var sdoV3Checking = false
     @Published var sdoV3Updating = false
     // P8-B：「保存登录状态」勾选；关闭时会话只留内存（本次可启动，重启后回未登录态）
@@ -652,7 +654,7 @@ final class LauncherModel: ObservableObject {
     func cancelSdoRepair() {
         guard sdoRepairing else { return }
         CNLog.sdo.notice("用户取消修复游戏文件")
-        status = "正在取消修复…"
+        status = sdoRepairAsInstall ? "正在取消下载…" : "正在取消修复…"
         try? SdoBridge.repairCancel()
     }
 
@@ -665,6 +667,7 @@ final class LauncherModel: ObservableObject {
     func sdoRepairGame(asInstall: Bool = false) {
         guard !sdoRepairing, !sdoCheckingIntegrity else { return }
         sdoRepairing = true
+        sdoRepairAsInstall = asInstall
         phase = .repairing
         status = "正在校验游戏文件完整性…"
         let polling = Task { [weak self] in

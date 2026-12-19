@@ -547,9 +547,8 @@ struct LauncherView: View {
                     Text(
                         model.phase == .patching
                             ? String(localized: "Updating your game")
-                            : model.phase == .repairing
-                                ? String(localized: "Repairing game files")
-                                : model.status
+                            // CN：修复通道标题直接用状态行（自带语境动词：安装下载时为"正在下载游戏文件"）
+                            : model.status
                     )
                     .font(.headline).fixedSize(
                         horizontal: false, vertical: true)
@@ -575,7 +574,9 @@ struct LauncherView: View {
                 }
                 if model.phase == .repairing {
                     Button { model.cancelSdoRepair() } label: {
-                        Text("取消修复").frame(maxWidth: .infinity)
+                        // 安装语境（安装向导交接的下载）显示"取消下载"，菜单修复仍为"取消修复"
+                        Text(model.sdoRepairAsInstall ? "取消下载" : "取消修复")
+                            .frame(maxWidth: .infinity)
                     }
                     .xomOutlinedSecondaryButton()
                     .controlSize(.large)
