@@ -176,9 +176,8 @@ struct SdoInstallView: View {
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
 
                 Toggle(isOn: $copyMyGames) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("同时复制角色配置文件（game/My Games）")
-                            .font(.callout)
                         Text(
                             "包含系统设置、键位、宏、角色形象与截图等。取消勾选则目标目录保持全新配置，首次启动会预置国服化默认设置。"
                         )
