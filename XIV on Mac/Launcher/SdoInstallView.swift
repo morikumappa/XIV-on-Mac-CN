@@ -33,6 +33,8 @@ struct SdoInstallView: View {
     @State private var copySource: URL?
     @State private var selectingCopySource = false
     @State private var copying = false
+    /// 复制模式是否连带 game/My Games（角色配置：cfg/键位/宏/形象/截图），默认勾选
+    @State private var copyMyGames = true
 
     private enum SourceMode { case download, copy }
 
@@ -172,6 +174,19 @@ struct SdoInstallView: View {
                 }
                 .padding(10)
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+
+                Toggle(isOn: $copyMyGames) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("同时复制角色配置文件（game/My Games）")
+                        Text(
+                            "包含系统设置、键位、宏、角色形象与截图等。取消勾选则目标目录保持全新配置，首次启动会预置国服化默认设置。"
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.checkbox)
+                .disabled(checking || copying)
             }
 
             // 目标目录
@@ -357,7 +372,9 @@ struct SdoInstallView: View {
                     return
                 }
                 try await backgroundWork {
-                    try Self.mergeCopy(from: sourceGameDir, to: destGame)
+                    try Self.mergeCopy(
+                        from: sourceGameDir, to: destGame,
+                        includeMyGames: copyMyGames)
                 }
                 await MainActor.run { startInstall() }
             } catch {
@@ -386,20 +403,25 @@ struct SdoInstallView: View {
     }
 
     /// 递归合并复制：目标已存在的同名文件跳过（保留用户已有/部分下载的文件，
-    /// 由后续清单 MD5 校验裁决），仅补目标缺失的文件与目录
-    private static func mergeCopy(from: URL, to: URL) throws {
+    /// 由后续清单 MD5 校验裁决），仅补目标缺失的文件与目录。
+    /// includeMyGames=false 时跳过顶层的 My Games（角色配置目录，用户可选择不带）
+    private static func mergeCopy(
+        from: URL, to: URL, includeMyGames: Bool = true
+    ) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: to, withIntermediateDirectories: true)
         let items = try fm.contentsOfDirectory(
             at: from, includingPropertiesForKeys: [.isDirectoryKey])
         for item in items {
             if item.lastPathComponent == ".DS_Store" { continue }
+            if !includeMyGames
+                && item.lastPathComponent == "My Games" { continue }
             let dest = to.appendingPathComponent(item.lastPathComponent)
             let isDir =
                 (try? item.resourceValues(forKeys: [.isDirectoryKey]))?
                 .isDirectory ?? false
             if isDir {
-                try mergeCopy(from: item, to: dest)
+                try mergeCopy(from: item, to: dest, includeMyGames: true)
             } else if !fm.fileExists(atPath: dest.path) {
                 try fm.copyItem(at: item, to: dest)
             }
