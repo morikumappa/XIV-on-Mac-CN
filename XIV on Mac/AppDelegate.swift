@@ -289,7 +289,7 @@ struct AboutView: View {
                     Link(
                         "Source code",
                         destination: URL(
-                            string: "https://github.com/XIV-on-Mac/XIV-on-Mac")!
+                            string: "https://github.com/morikumappa/XIV-on-Mac-CN")!
                     )
                     Spacer()
                     Button("BUTTON_DONE") { showingLicenses = false }
