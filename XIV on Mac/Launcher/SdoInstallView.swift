@@ -27,6 +27,14 @@ struct SdoInstallView: View {
     @State private var checking = false
     @State private var planText: String?
     @State private var errorText: String?
+    /// 文件来源：全量下载（默认）或复制已有安装（对齐上游 InstallerView 的 Copy existing
+    /// install；复制后仍走清单校验，只补缺失/不一致文件）
+    @State private var sourceMode: SourceMode = .download
+    @State private var copySource: URL?
+    @State private var selectingCopySource = false
+    @State private var copying = false
+
+    private enum SourceMode { case download, copy }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -48,20 +56,26 @@ struct SdoInstallView: View {
             Divider()
             HStack {
                 Button("取消", role: .cancel) { model.sheet = nil }
+                    .disabled(copying)
                 Spacer()
                 if step > 0 {
-                    Button("上一步") { step -= 1 }.disabled(checking)
+                    Button("上一步") { step -= 1 }.disabled(checking || copying)
                 }
-                Button(step < 1 ? "下一步" : "开始下载") {
+                Button(
+                    step < 1 ? "下一步"
+                        : (sourceMode == .copy ? "复制并开始校验" : "开始下载")
+                ) {
                     if step < 1 {
                         step = 1
+                    } else if sourceMode == .copy {
+                        startCopy()
                     } else {
                         startInstall()
                     }
                 }
                 .xomPrimaryButton()
                 .keyboardShortcut(.defaultAction)
-                .disabled(checking)
+                .disabled(checking || copying)
             }
         }
         .padding(32).frame(width: 620)
@@ -69,6 +83,12 @@ struct SdoInstallView: View {
             result in
             if case .success(let url) = result { targetDir = url }
             planText = nil
+        }
+        .fileImporter(
+            isPresented: $selectingCopySource, allowedContentTypes: [.folder]
+        ) { result in
+            if case .success(let url) = result { copySource = url }
+            errorText = nil
         }
     }
 
@@ -108,15 +128,51 @@ struct SdoInstallView: View {
         }
     }
 
-    /// 第 2 步「游戏文件」：安装位置选择 + 清单预检；下载在主面板进行
+    /// 第 2 步「游戏文件」：文件来源（下载/复制已有安装）+ 安装位置 + 清单预检；下载在主面板进行
     private var files: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("下载游戏文件").font(.title2.bold())
-            Text(
-                "将按盛趣官方文件清单全量下载约 110 GB 游戏文件。点击「开始下载」后本窗口关闭，下载进度显示在启动器主面板——期间可正常浏览新闻与公告，取消按钮在面板下缘。中断退出可随时重新开始，已下载的文件会自动跳过。"
-            )
-            .font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            // 来源分段选择（原生分段控件，对齐 CN 登录面板的三模式选择）
+            Picker("", selection: $sourceMode) {
+                Text("下载").tag(SourceMode.download)
+                Text("复制已有安装").tag(SourceMode.copy)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .disabled(checking || copying)
+
+            switch sourceMode {
+            case .download:
+                Text(
+                    "将按盛趣官方文件清单全量下载约 110 GB 游戏文件。点击「开始下载」后本窗口关闭，下载进度显示在启动器主面板——期间可正常浏览新闻与公告，取消按钮在面板下缘。中断退出可随时重新开始，已下载的文件会自动跳过。"
+                )
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            case .copy:
+                Text(
+                    "选择一个已有的国服游戏目录（含 game/ffxiv_dx11.exe），其中的文件会复制到安装位置；复制完成后按官方清单校验，只补齐缺失或不一致的文件，其余照常下载。"
+                )
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("已有游戏文件位置").font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(
+                            copySource?.path
+                                ?? "尚未选择（需含 game/ffxiv_dx11.exe）"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(copySource == nil ? .secondary : .primary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button("选择…") { selectingCopySource = true }
+                            .disabled(checking || copying)
+                    }
+                }
+                .padding(10)
+                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+            }
 
             // 目标目录
             VStack(alignment: .leading, spacing: 7) {
@@ -129,11 +185,19 @@ struct SdoInstallView: View {
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button("选择…") { selectingDir = true }
-                        .disabled(checking)
+                        .disabled(checking || copying)
                 }
             }
             .padding(10)
             .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+
+            if copying {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在复制游戏文件，视数据量可能需要较长时间…")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
 
             if checking {
                 HStack(spacing: 8) {
@@ -243,6 +307,101 @@ struct SdoInstallView: View {
                 await MainActor.run { errorText = error.message }
             } catch {
                 await MainActor.run { errorText = error.localizedDescription }
+            }
+        }
+    }
+
+    /// 复制已有安装 → 清单校验交接。源目录需含 game/ffxiv_dx11.exe（目录本身是
+    /// 安装根）或直接含 ffxiv_dx11.exe（目录本身是 game/）；两种布局都接受。
+    /// 递归合并复制进安装位置：已存在的文件跳过（不覆盖部分下载成果），复制完成后
+    /// 仍走 startInstall 清单校验，缺失/不一致文件照常下载。
+    private func startCopy() {
+        errorText = nil
+        planText = nil
+        guard let source = copySource else {
+            errorText = "请先选择已有游戏文件的位置。"
+            return
+        }
+        // 解析源 game/ 目录：两种布局（安装根 / game 目录本身）
+        let fm = FileManager.default
+        let directGame = source.appendingPathComponent("game/ffxiv_dx11.exe")
+        let innerGame = source.appendingPathComponent("ffxiv_dx11.exe")
+        let sourceGameDir: URL
+        if fm.fileExists(atPath: directGame.path) {
+            sourceGameDir = source.appendingPathComponent("game", isDirectory: true)
+        } else if fm.fileExists(atPath: innerGame.path) {
+            sourceGameDir = source
+        } else {
+            errorText =
+                "所选目录不是国服游戏目录（未找到 ffxiv_dx11.exe）。请选择包含 game/ffxiv_dx11.exe 的安装根目录，或直接包含 ffxiv_dx11.exe 的 game 目录。"
+            return
+        }
+
+        copying = true
+        Settings.dalamudEnabled = dalamud
+        let destGame = targetDir.appendingPathComponent("game", isDirectory: true)
+        Task {
+            defer { copying = false }
+            do {
+                // 空间预检：源目录总字节数 + 1GB slack，不够就先说明，别复制到一半磁盘满
+                let neededBytes = Self.directoryBytes(sourceGameDir)
+                if let values = try? targetDir.resourceValues(
+                    forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+                    let free = values.volumeAvailableCapacityForImportantUsage,
+                    free < neededBytes + 1_000_000_000
+                {
+                    await MainActor.run {
+                        errorText =
+                            "目标磁盘剩余空间不足：复制需约 \(ByteCountFormatter.string(fromByteCount: neededBytes, countStyle: .file))，仅剩 \(ByteCountFormatter.string(fromByteCount: Int64(free), countStyle: .file))。请清理空间或更换安装位置。"
+                    }
+                    return
+                }
+                try await backgroundWork {
+                    try Self.mergeCopy(from: sourceGameDir, to: destGame)
+                }
+                await MainActor.run { startInstall() }
+            } catch {
+                await MainActor.run {
+                    errorText = "复制游戏文件失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    /// 递归统计目录内普通文件总字节数（磁盘预检用）
+    private static func directoryBytes(_ dir: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
+        else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            guard
+                let values = try? url.resourceValues(
+                    forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true
+            else { continue }
+            total += Int64(values.fileSize ?? 0)
+        }
+        return total
+    }
+
+    /// 递归合并复制：目标已存在的同名文件跳过（保留用户已有/部分下载的文件，
+    /// 由后续清单 MD5 校验裁决），仅补目标缺失的文件与目录
+    private static func mergeCopy(from: URL, to: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: to, withIntermediateDirectories: true)
+        let items = try fm.contentsOfDirectory(
+            at: from, includingPropertiesForKeys: [.isDirectoryKey])
+        for item in items {
+            if item.lastPathComponent == ".DS_Store" { continue }
+            let dest = to.appendingPathComponent(item.lastPathComponent)
+            let isDir =
+                (try? item.resourceValues(forKeys: [.isDirectoryKey]))?
+                .isDirectory ?? false
+            if isDir {
+                try mergeCopy(from: item, to: dest)
+            } else if !fm.fileExists(atPath: dest.path) {
+                try fm.copyItem(at: item, to: dest)
             }
         }
     }
