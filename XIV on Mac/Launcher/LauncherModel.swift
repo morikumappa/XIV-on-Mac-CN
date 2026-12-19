@@ -166,16 +166,17 @@ final class LauncherModel: ObservableObject {
         Task { await refreshNews() }
         fetchSdoEndpoint()
         status = String(localized: "Loading saved accounts…")
+        // CN：启动不再读 SE 国际服钥匙串（Settings.credentials / LoginCredentials.accounts），
+        // 消除 Debug 重签名后的钥匙串授权弹窗；国际服登录 UI 已移除，这些值不再被消费
         let saved = try? await backgroundWork {
-            (Settings.credentials, LoginCredentials.accounts,
-             SdoCredentials.currentSession()?.username,
+            (SdoCredentials.currentSession()?.username,
              SdoCredentials.rememberedAccount())
         }
-        username = saved?.0?.username ?? ""
-        password = saved?.0?.password ?? ""
-        accounts = saved?.1 ?? []
-        sdoSessionUsername = saved?.2
-        sdoAccount = saved?.3 ?? ""
+        username = ""
+        password = ""
+        accounts = []
+        sdoSessionUsername = saved?.0
+        sdoAccount = saved?.1 ?? ""
         sdoPassword = ""
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
         sdoSessionAccounts =
@@ -269,7 +270,7 @@ final class LauncherModel: ObservableObject {
         guard autoLogin, !autoLoginSuppressed, phase == .ready,
             runningGames == 0, !NSEvent.modifierFlags.contains(.shift)
         else { return }
-        login()
+        // CN：国际服自动登录已禁用——AutoLogin 残留值不再触发 SE 登录链（国服走 sdoLogin）
     }
 
     func refreshNews() async {
