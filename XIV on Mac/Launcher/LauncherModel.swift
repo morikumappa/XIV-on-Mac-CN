@@ -29,6 +29,25 @@ final class LauncherModel: ObservableObject {
                 atPath: root.appendingPathComponent("game/ffxivgame.ver").path)
     }
 
+    /// CN 安装中断续跑判定：game/ 目录已有下载内容。V3 下载把完成文件原子落进 game/
+    /// （取消/中断只清 tmp，完成文件保留），所以目录非空即说明安装已开始。
+    /// 对齐上游「向导只出现一次」的体验：boot 补丁先落地让上游 installed 翻真，
+    /// 国服 dx11/ver 落地太靠后，用本判定让中断后的重进直接续跑下载通道，不再跳向导。
+    static func cnGameDirHasContent(at root: URL) -> Bool {
+        let gameDir = root.appendingPathComponent("game", isDirectory: true)
+        guard let enumerator = FileManager.default.enumerator(
+            at: gameDir, includingPropertiesForKeys: [.isRegularFileKey])
+        else { return false }
+        for case let url as URL in enumerator {
+            if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?
+                .isRegularFile == true
+            {
+                return true
+            }
+        }
+        return false
+    }
+
     /// 国服专用：补装 SDO 登录 SDK。V3 清单只覆盖 game\，sdo/ 是官方启动器 boot 阶段
     /// 铺设的，缺了它登录直接失败（2026-12-12 全新安装实测）。经 atime+PE 导入表+
     /// 真机二分定稿：游戏只需 2 个自包含入口 DLL（仅依赖系统库），SDO 登录器 GUI 全家桶
@@ -935,8 +954,18 @@ final class LauncherModel: ObservableObject {
             QuickLoginSecret: session.quickLoginSecret, Tgt: session.tgt,
             Guid: session.guid, InputUserId: session.username)
         // 全新安装导引：判定为未安装时弹国服安装向导（SdoInstallView，
-        // V3 全量下载），对齐上游 login() 的 FFXIVLoginError.noInstall → InstallerView
+        // V3 全量下载），对齐上游 login() 的 FFXIVLoginError.noInstall → InstallerView。
+        // 但 game/ 目录已有下载内容（安装中断/取消过）时跳过向导直接续跑下载通道——
+        // 对齐上游「向导只出现一次」：中断恢复走修复通道（幂等，已下好文件自动跳过），
+        // 只有真正空目录才需要向导收集卫月选择与目标位置
         if !Self.cnGameInstalled(at: Settings.gamePath) {
+            if Self.cnGameDirHasContent(at: Settings.gamePath) {
+                CNLog.sdo.notice(
+                    "startGame → 未安装但 game/ 已有下载内容，跳过安装导引直接续跑下载")
+                sheet = nil
+                sdoRepairGame(asInstall: true)
+                return
+            }
             CNLog.sdo.notice("startGame → 未安装游戏，弹出全新安装导引")
             sheet = .sdoInstall
             return
