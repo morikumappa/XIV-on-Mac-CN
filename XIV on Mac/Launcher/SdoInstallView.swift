@@ -44,11 +44,14 @@ struct SdoInstallView: View {
                 title: "欢迎使用 XIV on Mac",
                 subtitle: "检测到尚未安装游戏。一点设置，即可进入艾欧泽亚。",
                 symbol: "sparkles")
-            HStack(spacing: 8) {
+            // 两步指示器：连接线定宽 + 整体居中（上游三步是全宽拉开的，两步那样会把
+            // 标签顶到两端，间距过大）
+            HStack(spacing: 10) {
                 stepLabel("体验", number: 0)
-                Rectangle().fill(.primary.opacity(0.12)).frame(height: 1)
+                Rectangle().fill(.primary.opacity(0.12)).frame(width: 56, height: 1)
                 stepLabel("游戏文件", number: 1)
             }
+            .frame(maxWidth: .infinity)
             Group {
                 switch step {
                 case 0: experience
