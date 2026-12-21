@@ -122,6 +122,33 @@ enum Wine {
         addReg(
             key: "HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\Nls\\CodePage",
             value: "OEMCP", data: "936")
+        restoreCjkFontSubstitutes()
+    }
+
+    /// CN：wine 自带 UI（winecfg / regedit / 对话框）的中文字体修复。
+    /// LANG=zh_CN 时 wine 的 UI 文案是中文，但默认字体仍走 Windows 字体名：
+    /// wineboot 把 "MS Shell Dlg" 写成 SimSun、"MS Shell Dlg 2" 写成 Tahoma，控件再请求
+    /// Tahoma。macOS prefix 里没有 SimSun（FontLink 的 SIMSUN.TTC 也找不到），Tahoma 又
+    /// 不含 CJK 字形，于是中文菜单/标签退化成「口口口」。游戏内文字走客户端自带字体
+    /// （sqpack 的 fdt），不受影响。
+    /// 把这些名字映射到 macOS 自带的 Arial Unicode MS（prefix 的 Fonts 注册表里由
+    /// CoreText 枚举注册的家族名，含完整 CJK 字形）；缺失时回退 STHeiti。
+    /// 必须在 ensurePrefix() 之后跑——wineboot -u 会把 MS Shell Dlg 重写回 SimSun。
+    private static func restoreCjkFontSubstitutes() {
+        let cjkFont =
+            FileManager.default.fileExists(
+                atPath: "/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
+            ? "Arial Unicode MS" : "STHeiti"
+        let key =
+            "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes"
+        for name in [
+            "MS Shell Dlg", "MS Shell Dlg 2", "Tahoma",
+            "SimSun", "NSimSun", "SimHei",
+            "Microsoft YaHei", "Microsoft YaHei UI",
+            "Microsoft Sans Serif", "MS Sans Serif",
+        ] {
+            addReg(key: key, value: name, data: cjkFont)
+        }
     }
 
     static func addReg(key: String, value: String, data: String) {
