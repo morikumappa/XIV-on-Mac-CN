@@ -490,6 +490,7 @@
 				50511EBE2770E085003A1E9F /* Frameworks */,
 				50511EBF2770E085003A1E9F /* Resources */,
 				5592FEB42778D3CB00FA304B /* Fix Codesign (Runtime) */,
+				50C2D8A12C8D000000000028 /* Ensure xdelta shim dylib */,
 				503B819728391054006197C1 /* Embed Libraries */,
 			);
 			buildRules = (
@@ -605,6 +606,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "#!/bin/sh\n\ncd \"$PROJECT_DIR\"/XIV\\ on\\ Mac/wine-builder\n./nix-build.sh\n";
+		};
+		50C2D8A12C8D000000000028 /* Ensure xdelta shim dylib */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Ensure xdelta shim dylib";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "#!/bin/sh\n# 复查 P2-8：增量更新依赖 libxivlauncher_xdelta_shim.dylib（cargo 产物，不入 git）。已在则直接通过；缺失时现场构建（需 Rust 工具链），失败明确报错退出，不再静默产出缺组件的 app。\nSHIM_DIR=\"$PROJECT_DIR/XIV on Mac/XIVLauncher-CN/source/src/XIVLauncher.XdeltaShim\"\nDYLIB=\"$SHIM_DIR/target/release/libxivlauncher_xdelta_shim.dylib\"\nif [ -f \"$DYLIB\" ]; then\n    echo \"xdelta shim dylib OK: $DYLIB\"\n    exit 0\nfi\nif ! command -v cargo >/dev/null 2>&1; then\n    echo \"error: 缺少 $DYLIB 且未安装 cargo（Rust 工具链）。请安装 Rust，或手动执行：cd \\\"$SHIM_DIR\\\" && ./build-release.sh\"\n    exit 1\nfi\ncargo build --release --manifest-path \"$SHIM_DIR/Cargo.toml\" || { echo \"error: xdelta shim dylib 构建失败\"; exit 2; }\n[ -f \"$DYLIB\" ] || { echo \"error: cargo 构建完成但未找到 $DYLIB\"; exit 3; }\necho \"xdelta shim dylib built: $DYLIB\"\n";
 		};
 		503C4F5E2D16932A00141D3F /* Package Wine */ = {
 			isa = PBXShellScriptBuildPhase;

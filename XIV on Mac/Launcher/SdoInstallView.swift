@@ -35,8 +35,16 @@ struct SdoInstallView: View {
     @State private var copying = false
     /// 复制模式是否连带 game/My Games（角色配置：cfg/键位/宏/形象/截图），默认勾选
     @State private var copyMyGames = true
+    /// 复制取消旗标（复查 P2-10）：mergeCopy 在后台线程跑，sheet 关闭（onDisappear）时置位。
+    /// @State 装引用类型可跨视图刷新保持同一实例
+    @State private var copyCancelFlag = CopyCancelFlag()
 
     private enum SourceMode { case download, copy }
+
+    /// 复制取消旗标盒子（复查 P2-10）：后台复制线程轮询，主线程置位
+    private final class CopyCancelFlag {
+        var cancelled = false
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -84,6 +92,13 @@ struct SdoInstallView: View {
             }
         }
         .padding(32).frame(width: 620)
+        // P2-10：复制/校验进行中禁止交互关闭 sheet，防止 110 GB 复制变成没有取消入口的孤儿任务
+        .interactiveDismissDisabled(copying || checking)
+        .onDisappear {
+            // P2-10：兜底——sheet 因任何原因关闭而复制仍在跑时置取消旗标，复制尽快停止；
+            // 已复制文件保留（幂等，重开向导再复制会跳过已有文件从断点继续）
+            copyCancelFlag.cancelled = true
+        }
         .fileImporter(isPresented: $selectingDir, allowedContentTypes: [.folder]) {
             result in
             if case .success(let url) = result { targetDir = url }
@@ -300,8 +315,10 @@ struct SdoInstallView: View {
                     return
                 }
                 await MainActor.run {
+                    // P2-9（复查）：预检是 size-only 快速估算，交接后修复预检是全量 MD5，
+                    // 实际待下载数可能略多——文案如实说明，避免「预告 3 个、实际 17 个」被当成出错
                     planText =
-                        "待下载 \(problems.count) 个文件（\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))）"
+                        "预计下载 \(problems.count) 个文件（\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))；按大小快速估算，实际以完整性校验为准，可能略多）"
                 }
 
                 // 磁盘空间预检：不够就立刻明说，别让用户下了半小时才发现
@@ -367,7 +384,8 @@ struct SdoInstallView: View {
             defer { copying = false }
             do {
                 // 空间预检：源目录总字节数 + 1GB slack，不够就先说明，别复制到一半磁盘满
-                let neededBytes = Self.directoryBytes(sourceGameDir)
+                // （不复制 My Games 时不把它计入空间需求，避免高估——复查 P2-10）
+                let neededBytes = Self.directoryBytes(sourceGameDir, skippingMyGames: !copyMyGames)
                 if let values = try? targetDir.resourceValues(
                     forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
                     let free = values.volumeAvailableCapacityForImportantUsage,
@@ -382,9 +400,14 @@ struct SdoInstallView: View {
                 try await backgroundWork {
                     try Self.mergeCopy(
                         from: sourceGameDir, to: destGame,
-                        includeMyGames: copyMyGames)
+                        includeMyGames: copyMyGames,
+                        shouldCancel: { copyCancelFlag.cancelled })
                 }
                 await MainActor.run { startInstall() }
+            } catch is CancellationError {
+                await MainActor.run {
+                    errorText = "复制已取消。已复制的文件保留，重新打开向导再复制会跳过这些文件从断点继续。"
+                }
             } catch {
                 await MainActor.run {
                     errorText = "复制游戏文件失败：\(error.localizedDescription)"
@@ -393,13 +416,20 @@ struct SdoInstallView: View {
         }
     }
 
-    /// 递归统计目录内普通文件总字节数（磁盘预检用）
-    private static func directoryBytes(_ dir: URL) -> Int64 {
+    /// 递归统计目录内普通文件总字节数（磁盘预检用）。
+    /// skippingMyGames=true 时跳过顶层 My Games 子树（复查 P2-10：不复制它就别计入空间需求）
+    private static func directoryBytes(_ dir: URL, skippingMyGames: Bool = false) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(
             at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
         else { return 0 }
         var total: Int64 = 0
         for case let url as URL in enumerator {
+            if skippingMyGames
+                && url.lastPathComponent == "My Games"
+                && url.path.hasSuffix("/My Games") {
+                enumerator.skipDescendants()
+                continue
+            }
             guard
                 let values = try? url.resourceValues(
                     forKeys: [.isRegularFileKey, .fileSizeKey]),
@@ -412,15 +442,19 @@ struct SdoInstallView: View {
 
     /// 递归合并复制：目标已存在的同名文件跳过（保留用户已有/部分下载的文件，
     /// 由后续清单 MD5 校验裁决），仅补目标缺失的文件与目录。
-    /// includeMyGames=false 时跳过顶层的 My Games（角色配置目录，用户可选择不带）
+    /// includeMyGames=false 时跳过顶层的 My Games（角色配置目录，用户可选择不带）。
+    /// shouldCancel 每个条目前轮询（复查 P2-10）：取消抛 CancellationError，
+    /// 已复制文件保留——幂等，重跑从断点继续
     private static func mergeCopy(
-        from: URL, to: URL, includeMyGames: Bool = true
+        from: URL, to: URL, includeMyGames: Bool = true,
+        shouldCancel: () -> Bool = { false }
     ) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: to, withIntermediateDirectories: true)
         let items = try fm.contentsOfDirectory(
             at: from, includingPropertiesForKeys: [.isDirectoryKey])
         for item in items {
+            if shouldCancel() { throw CancellationError() }
             if item.lastPathComponent == ".DS_Store" { continue }
             if !includeMyGames
                 && item.lastPathComponent == "My Games" { continue }
@@ -429,7 +463,10 @@ struct SdoInstallView: View {
                 (try? item.resourceValues(forKeys: [.isDirectoryKey]))?
                 .isDirectory ?? false
             if isDir {
-                try mergeCopy(from: item, to: dest, includeMyGames: true)
+                // 顶层 My Games 已被上方 continue 过滤，递归内不再过滤
+                try mergeCopy(
+                    from: item, to: dest, includeMyGames: true,
+                    shouldCancel: shouldCancel)
             } else if !fm.fileExists(atPath: dest.path) {
                 try fm.copyItem(at: item, to: dest)
             }
