@@ -113,7 +113,6 @@ final class LauncherModel: ObservableObject {
     @Published var sdoEndpoint: SdoEndpoint?
     @Published var sdoLoginRunning = false
     @Published var sdoGameRunning = false
-    @Published var sdoCheckingIntegrity = false
     @Published var sdoRepairing = false
     /// 当前修复通道是否为安装语境（SdoInstallView 交接的下载）：决定「修复/下载」文案
     @Published var sdoRepairAsInstall = false
@@ -202,19 +201,8 @@ final class LauncherModel: ObservableObject {
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
         sdoSessionAccounts =
             (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
-        // P8 演示收尾：清理 -demoMultiAccount 注入的假会话残留，尽量恢复真实会话
-        let restored = try? await backgroundWork { SdoCredentials.purgeDemoSessions() }
-        if let restored {
-            SdoCredentials.saveSession(restored)
-            sdoSessionUsername = restored.username
-            sdoAccount = restored.username
-        } else if SdoCredentials.currentSession() == nil {
-            sdoSessionUsername = nil
-            sdoAccount = ""
-        }
-        sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
-        sdoSessionAccounts =
-            (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
+        // 复查第4轮 L6：删除生产启动链上的 purgeDemoSessions 演示清理与重复读取——
+        // -demoMultiAccount 是开发期演示入口，正式包不存在注入源，无需每次启动扫描清理
         configureOTP()
         if Util.getXOMRuntimeEnvironment() == .appleSiliconNative
             && !Util.rosettaIsInstalled()
@@ -636,12 +624,14 @@ final class LauncherModel: ObservableObject {
 
     /// P8-B：登录面板「登录」主按钮动作（国服账密，无独立 OTP 栏，动态因子按需弹出）
     func sdoLoginFromPanel() {
-        sdoLogin(account: sdoAccount, password: sdoPassword, otp: nil)
+        sdoLogin(account: sdoAccount, password: sdoPassword)
     }
 
     /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
-    /// 登录期间 phase = .login（与 xom 国际服主按钮一致：面板出转圈，成功/失败回 ready）
-    func sdoLogin(account: String, password: String, otp: String?) {
+    /// 登录期间 phase = .login（与 xom 国际服主按钮一致：面板出转圈，成功/失败回 ready）。
+    /// 复查第4轮 L4：otp 参数删除——全仓唯一调用点传 nil，动态密码走密码框；
+    /// 后端 SdoExports 的 otp 形参保留占位（ABI 不动），见其注释
+    func sdoLogin(account: String, password: String) {
         guard !sdoLoginRunning else { return }
         let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !password.isEmpty else { return }
@@ -651,13 +641,15 @@ final class LauncherModel: ObservableObject {
         Task {
             defer {
                 sdoLoginRunning = false
-                if phase == .login { phase = .ready }
+                // 复查第4轮 L3：登录成功会同步进入 sdoStartGame（sdoGameRunning=true、
+                // phase=.login），那是启动链自己的相位，不能在这里复位——否则更新检查的
+                // 数秒内面板闪回「已登录 + 启动按钮禁用」。只有登录失败（仍是登录相位、
+                // 未进启动链）才复位
+                if phase == .login && !sdoGameRunning { phase = .ready }
             }
             do {
                 let outcome = try await backgroundWork {
-                    try SdoBridge.login(
-                        account: trimmed, password: password,
-                        otp: (otp?.isEmpty ?? true) ? nil : otp)
+                    try SdoBridge.login(account: trimmed, password: password)
                 }
                 sdoSessionSuccess(outcome)
             } catch let error as SdoError {
@@ -687,7 +679,8 @@ final class LauncherModel: ObservableObject {
     /// 下载期间用户可浏览新闻/横幅——对齐上游「sheet 收集、进度在主面板」的交互），
     /// 状态/通知文案换成安装语境，通道本身与修复完全一致（幂等可续跑）。
     func sdoRepairGame(asInstall: Bool = false) {
-        guard !sdoRepairing, !sdoCheckingIntegrity else { return }
+        // sdoCheckingIntegrity 已删（复查第4轮 L7）：全仓无写入点恒 false 的死状态
+        guard !sdoRepairing else { return }
         sdoRepairing = true
         sdoRepairAsInstall = asInstall
         phase = .repairing

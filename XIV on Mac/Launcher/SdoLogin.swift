@@ -233,11 +233,13 @@ enum SdoBridge {
         } catch { logPayload(payload, ok: false); throw error }
     }
 
+    /// 复查第4轮 L4：otp 形参删除（Swift 侧从未传非 nil，动态密码走密码框）；
+    /// 后端 trySdoLogin 的 otp 形参保留占位（ABI 不动），固定传 nil
     static func login(
-        account: String, password: String, otp: String?
+        account: String, password: String
     ) throws -> SdoLoginOutcome {
-        sdoLog.notice("login → account=\(account.prefix(3))…(len \(account.count)) otp=\(otp == nil ? "无" : "有")")
-        let payload = read(trySdoLogin(account, password, otp, false))
+        sdoLog.notice("login → account=\(account.prefix(3))…(len \(account.count))")
+        let payload = read(trySdoLogin(account, password, nil, false))
         do { let r = try call(payload, as: SdoLoginOutcome.self)
             logPayload(payload, ok: true); return r
         } catch { logPayload(payload, ok: false); throw error }
@@ -406,9 +408,12 @@ enum SdoCredentials {
     /// Keychain service 用 cas.sdo.com（§4.3/§6.3），与国际服 square-enix 的存储隔离
     private static let keychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
 
-    /// 上次登录用的账号名（只记名，不记密码）
+    /// 上次登录用的账号名（只记名，不记密码）。
+    /// 复查第4轮 L5：removeWithLog 删除失败兜底写空串，这里把空串归一为 nil
+    ///（空值等价不存在，避免调用方把 "" 当有效账号名）
     static func rememberedAccount() -> String? {
-        keychain["account"]
+        guard let value = keychain["account"], !value.isEmpty else { return nil }
+        return value
     }
 
     static func save(account: String) {
@@ -486,37 +491,11 @@ enum SdoCredentials {
         list.removeAll { $0 == username }
         UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
         removeWithLog("password-\(username)")
-        // 自动填充名指向被删记忆时，回落到剩余记忆
-        if keychain["account"] == username {
+        // 自动填充名指向被删记忆时，回落到剩余记忆。
+        // 复查第4轮 L5：走 rememberedAccount()（空串归一 nil），兜底写空的陈旧条目也能清掉
+        if rememberedAccount() == username {
             removeWithLog("account")
         }
-    }
-
-    /// P8 演示残留清理：移除 -demoMultiAccount 注入的假会话（sndaId 带 demo- 前缀），
-    /// 涉及 session-current、分键条目、sdoKnownAccounts 三处。
-    /// 返回可用于恢复 session-current 的真实会话（仅当 current 被假数据覆盖时才非 nil）。
-    static func purgeDemoSessions() -> SdoLoginSession? {
-        let known = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
-        // session-current 是假数据时，找出首个真实会话用于恢复
-        var restored: SdoLoginSession?
-        if let current = currentSession(), current.sndaId.hasPrefix("demo-") {
-            restored = known.compactMap { session(username: $0) }
-                .first { !$0.sndaId.hasPrefix("demo-") }
-            deleteCurrentSession()
-        }
-        let demoNames = known.filter {
-            session(username: $0)?.sndaId.hasPrefix("demo-") == true
-        }
-        for name in demoNames { deleteSession(username: name) }
-        if !demoNames.isEmpty {
-            UserDefaults.standard.set(
-                known.filter { !demoNames.contains($0) }, forKey: "sdoKnownAccounts")
-        }
-        if restored != nil || !demoNames.isEmpty {
-            sdoLog.notice(
-                "purgeDemoSessions：清理演示会话残留（\(demoNames.count) 个分键），恢复=\(restored?.username ?? "无", privacy: .public)")
-        }
-        return restored
     }
 
     // MARK: - 多账号（P8-B）
