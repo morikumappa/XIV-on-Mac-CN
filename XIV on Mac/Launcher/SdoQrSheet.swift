@@ -112,15 +112,30 @@ struct SdoQrLoginView: View {
     }
 
     private func pollLoop(handle: Int) async throws {
+        // 复查第4轮 L8：瞬时网络错误不终止轮询——连续失败 3 次才放弃，间隔 1.5s，
+        // 成功后计数清零。取消（Task.isCancelled）仍立即退出
+        var failures = 0
         while !Task.isCancelled {
-            let result = try await backgroundWork { try SdoBridge.qrLoginPoll(handle: handle) }
+            let result: SdoPollOutcome
+            do {
+                result = try await backgroundWork { try SdoBridge.qrLoginPoll(handle: handle) }
+                failures = 0
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                failures += 1
+                if failures >= 3 { throw error }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                continue
+            }
             if Task.isCancelled { return }
             switch result.State {
             case "ok":
                 if let outcome = result.asLoginOutcome {
                     model.sdoSessionSuccess(outcome)
                 } else {
+                    // 复查第4轮 L8：ok 但缺登录字段时给出刷新出口，不再停在 showing
                     errorText = "返回数据异常（ok 但缺登录字段）"
+                    phase = .expired
                 }
                 return
             case "expired":
