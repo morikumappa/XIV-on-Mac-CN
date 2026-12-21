@@ -83,7 +83,7 @@
 "FIRSTAID_CFGCHECK_TESSELATION_EXP" = "高于「标准」的值已知会在 Apple Silicon Mac 上导致严重的性能问题，且无法提供视觉改善。";
 
 "SELECT_GAME_PATH_PANEL_TITLE" = "选择 FFXIV 安装位置";
-"SELECT_GAME_PATH_PANEL_SUBTITLE" = "应包含「game」和「boot」文件夹";
+"SELECT_GAME_PATH_PANEL_SUBTITLE" = "应包含「game」文件夹";
 "SELECT_GAME_PATH_ERROR_MESSAGE" = "您选择的游戏安装文件夹似乎无效";
 "SELECT_GAME_PATH_ERROR_INFORMATIVE" = "您是否仍要使用它？";
 

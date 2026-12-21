@@ -84,7 +84,7 @@ Do not enable this on non-retina displays, unless for screenshot purposes.";
 "FIRSTAID_CFGCHECK_TESSELATION_EXP" = "Values above \"Normal\" are known to cause severe performance problems on Apple Silicon Macs, while offering no visual improvement.";
 
 "SELECT_GAME_PATH_PANEL_TITLE" = "Choose FFXIV install location";
-"SELECT_GAME_PATH_PANEL_SUBTITLE" = "It should contain the folders \"game\" and \"boot\"";
+"SELECT_GAME_PATH_PANEL_SUBTITLE" = "It should contain the folder \"game\"";
 "SELECT_GAME_PATH_ERROR_MESSAGE" = "The folder you chose for your game install does not seem to be valid";
 "SELECT_GAME_PATH_ERROR_INFORMATIVE" = "Do you still want to use it?";
 

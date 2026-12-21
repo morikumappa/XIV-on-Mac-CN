@@ -355,7 +355,10 @@ final class LauncherModel: ObservableObject {
     }
 
     func chooseGamePath(_ url: URL) {
-        if InstallerView.isValidGameDirectory(gamePath: url.path) {
+        // 国服口径优先：含 game/ 子目录即有效（国服没有 boot/，国际服判定会对国服目录误报）；
+        // 国际服判定保留兜底（用户确有国际服安装时也静默通过）；两个都不满足才弹确认框
+        if InstallerView.isValidCnGameDirectory(gamePath: url.path)
+            || InstallerView.isValidGameDirectory(gamePath: url.path) {
             Settings.gamePath = url
         } else {
             unvalidatedGamePath = url

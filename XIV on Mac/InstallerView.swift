@@ -278,6 +278,17 @@ struct InstallerView: View {
             && FileManager.default.fileExists(atPath: gamePath + "/boot")
     }
 
+    /// CN 口径的游戏目录判定（2026-12-21）：目录存在且含 game/ 子目录即有效。
+    /// 国服安装没有国际服的 boot/（SE 启动器目录），上游 isValidGameDirectory 要求 boot
+    /// 存在会对任何国服目录误报「似乎无效」；而全新下载中断的目录还没有 ffxiv_dx11.exe
+    /// （它在下载序列很靠后），也不能拿它判——game/ 子目录是国服安装最可靠的标志
+    static func isValidCnGameDirectory(gamePath: String) -> Bool {
+        var isDir: ObjCBool = false
+        let gameDir = gamePath as NSString
+        FileManager.default.fileExists(atPath: gameDir.appendingPathComponent("game"), isDirectory: &isDir)
+        return isDir.boolValue
+    }
+
     private static func detectInstallations() -> [URL] {
         let support = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask)[
