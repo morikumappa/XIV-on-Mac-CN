@@ -92,8 +92,9 @@ struct SdoInstallView: View {
             }
         }
         .padding(32).frame(width: 620)
-        // P2-10：复制/校验进行中禁止交互关闭 sheet，防止 110 GB 复制变成没有取消入口的孤儿任务
-        .interactiveDismissDisabled(copying || checking)
+        // 仅复制进行中禁止交互关闭 sheet（校验阶段底部「取消」按钮本就可用，口径对齐——
+        // 复查第3轮 P0-3）；复制中的退出入口是「取消复制」按钮，关窗兜底见 onDisappear
+        .interactiveDismissDisabled(copying)
         .onDisappear {
             // P2-10：兜底——sheet 因任何原因关闭而复制仍在跑时置取消旗标，复制尽快停止；
             // 已复制文件保留（幂等，重开向导再复制会跳过已有文件从断点继续）
@@ -215,6 +216,12 @@ struct SdoInstallView: View {
                     ProgressView().controlSize(.small)
                     Text("正在复制游戏文件，视数据量可能需要较长时间…")
                         .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    // 复查第3轮 P0-3：复制中必须有可见的取消入口（interactiveDismissDisabled
+                    // 挡住了关窗逃逸路径，只有旗标按钮能让后台 mergeCopy 停止）
+                    Button("取消复制", role: .cancel) {
+                        copyCancelFlag.cancelled = true
+                    }
                 }
             }
 
