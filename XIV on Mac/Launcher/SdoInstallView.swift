@@ -25,6 +25,9 @@ struct SdoInstallView: View {
     @State private var step = 0
     @State private var dalamud = Settings.dalamudEnabled
     @State private var checking = false
+    /// 预检任务句柄（复查第4轮 #4）：checking 阶段取消时终止 Task，
+    /// 防止后台预检返回后仍切目录并交接下载
+    @State private var checkTask: Task<Void, Never>?
     @State private var planText: String?
     @State private var errorText: String?
     /// 文件来源：全量下载（默认）或复制已有安装（对齐上游 InstallerView 的 Copy existing
@@ -41,9 +44,16 @@ struct SdoInstallView: View {
 
     private enum SourceMode { case download, copy }
 
-    /// 复制取消旗标盒子（复查 P2-10）：后台复制线程轮询，主线程置位
-    private final class CopyCancelFlag {
-        var cancelled = false
+    /// 复制取消旗标盒子（复查 P2-10）：后台复制线程轮询，主线程置位。
+    /// 复查第4轮 #5：后台读/主线程写存在数据竞争，NSLock 加锁；@State 装引用类型
+    /// 可跨视图刷新保持同一实例
+    private final class CopyCancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var cancelled: Bool {
+            get { lock.lock(); defer { lock.unlock() }; return value }
+            set { lock.lock(); value = newValue; lock.unlock() }
+        }
     }
 
     var body: some View {
@@ -68,8 +78,13 @@ struct SdoInstallView: View {
             }.frame(maxWidth: .infinity, minHeight: 285, alignment: .topLeading)
             Divider()
             HStack {
-                Button("取消", role: .cancel) { model.sheet = nil }
-                    .disabled(copying)
+                Button("取消", role: .cancel) {
+                    // 复查第4轮 #4：预检中取消要终止后台 Task（预检返回后不再切目录/开下载）
+                    checkTask?.cancel()
+                    copyCancelFlag.cancelled = true
+                    model.sheet = nil
+                }
+                .disabled(copying)
                 Spacer()
                 if step > 0 {
                     Button("上一步") { step -= 1 }.disabled(checking || copying)
@@ -98,6 +113,8 @@ struct SdoInstallView: View {
         .onDisappear {
             // P2-10：兜底——sheet 因任何原因关闭而复制仍在跑时置取消旗标，复制尽快停止；
             // 已复制文件保留（幂等，重开向导再复制会跳过已有文件从断点继续）
+            // 复查第4轮 #4：预检 Task 一并取消
+            checkTask?.cancel()
             copyCancelFlag.cancelled = true
         }
         .fileImporter(isPresented: $selectingDir, allowedContentTypes: [.folder]) {
@@ -288,13 +305,16 @@ struct SdoInstallView: View {
     }
 
     /// 预检 + 交接：清单比对给出待下载量、磁盘空间预检，全过才切全局目录并关闭本窗口，
-    /// 下载交给主面板 sdoRepairGame(asInstall: true)——错误都留在本面板展示，交接后不再回头
+    /// 下载交给主面板 sdoRepairGame(asInstall: true)——错误都留在本面板展示，交接后不再回头。
+    /// Task 存进 checkTask（复查第4轮 #4）：取消后在每个有副作用的步骤前截断——
+    /// 预检本身是阻塞 P/Invoke 取消不会中断，但返回后不再切目录、不再交接下载
     private func startInstall() {
         errorText = nil
         planText = nil
         checking = true
         Settings.dalamudEnabled = dalamud
-        Task {
+        checkTask?.cancel()
+        checkTask = Task {
             defer { checking = false }
             do {
                 // V3 修复导出要求目录存在；清单路径 game\ 前缀对应本地 <gamePath>/game/
@@ -306,6 +326,7 @@ struct SdoInstallView: View {
                 let plan = try await backgroundWork {
                     try SdoBridge.integrityCheck(deep: false, path: targetDir)
                 }
+                guard !Task.isCancelled else { return }
                 // P1-6：extra（清单外文件）不计入待下载——修复只重下清单覆盖的 missing/size-mismatch
                 let problems = (plan.Problems ?? []).filter { $0.Kind != "extra" }
                 let bytes = problems.reduce(Int64(0)) {
@@ -313,6 +334,11 @@ struct SdoInstallView: View {
                 }
                 if problems.isEmpty {
                     await MainActor.run {
+                        // 复查第4轮 #1：与下方 :346 下载路径口径一致——目录已可用就先把全局
+                        // 游戏目录切过去再关窗。漏了这步的话 sdoStartGame 仍用旧目录判
+                        // cnGameInstalled=false，导引反复弹出（复制最新客户端必现死循环）。
+                        // 注意不要把这行上移到磁盘预检之前：空间不足报错时不能丢用户旧目录
+                        Settings.gamePath = targetDir
                         model.sheet = nil
                         model.status = "游戏文件已就绪"
                         model.notice = AppNotice(
@@ -342,11 +368,13 @@ struct SdoInstallView: View {
                     return
                 }
 
+                guard !Task.isCancelled else { return }
                 // 预检通过才切换全局游戏目录：空间不足报错时不能丢掉用户原来的目录
                 Settings.gamePath = targetDir
 
                 // 交接主面板：sheet 关闭，phase = .repairing 显示校验/下载槽位条与取消按钮
                 await MainActor.run {
+                    guard !Task.isCancelled else { return }
                     model.sheet = nil
                     model.sdoRepairGame(asInstall: true)
                 }
@@ -384,6 +412,20 @@ struct SdoInstallView: View {
             return
         }
 
+        // 复查第4轮 #2：目标等于或位于源目录内部时，mergeCopy 会对同一目录自递归
+        // 直到栈溢出。入口拦截（含符号链接解析后的真实路径），比崩溃后兜底更友好
+        let srcPath = sourceGameDir.standardizedFileURL.resolvingSymlinksInPath().path
+        let dstGame = targetDir.appendingPathComponent("game", isDirectory: true)
+        let dstPath = dstGame.standardizedFileURL.resolvingSymlinksInPath().path
+        let srcPrefix = srcPath.hasSuffix("/") ? srcPath : srcPath + "/"
+        if dstPath == srcPath || dstPath.hasPrefix(srcPrefix) {
+            errorText = "安装位置不能与已有游戏目录相同，也不能位于其内部，请另选一个安装位置。"
+            return
+        }
+
+        // 复查第4轮 #5：允许同向导内取消后重试——清掉上一次的取消旗标，
+        // 否则重试时 mergeCopy 第一个条目就抛 CancellationError 秒取消
+        copyCancelFlag.cancelled = false
         copying = true
         Settings.dalamudEnabled = dalamud
         let destGame = targetDir.appendingPathComponent("game", isDirectory: true)
@@ -466,10 +508,18 @@ struct SdoInstallView: View {
             if !includeMyGames
                 && item.lastPathComponent == "My Games" { continue }
             let dest = to.appendingPathComponent(item.lastPathComponent)
-            let isDir =
-                (try? item.resourceValues(forKeys: [.isDirectoryKey]))?
-                .isDirectory ?? false
-            if isDir {
+            // 复查第4轮 #2 兜底：目标与源同一路径直接跳过（入口拦截漏网时防自递归）
+            if dest.standardizedFileURL.resolvingSymlinksInPath().path
+                == item.standardizedFileURL.resolvingSymlinksInPath().path { continue }
+
+            let values = try? item.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true {
+                // 符号链接按文件处理：复制链接本身不递归，防链接环死循环
+                if !fm.fileExists(atPath: dest.path) {
+                    try fm.copyItem(at: item, to: dest)
+                }
+            } else if values?.isDirectory == true {
                 // 顶层 My Games 已被上方 continue 过滤，递归内不再过滤
                 try mergeCopy(
                     from: item, to: dest, includeMyGames: true,
