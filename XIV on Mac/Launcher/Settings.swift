@@ -68,15 +68,31 @@ public enum Settings {
     private static let gameConfigPathKey = "GameConfigPath"
     static let defaultGameConfigLoc = Util.applicationSupport
         .appendingPathComponent("ffxivConfig")
+    /// 视为「未自定义」的默认值集合：新默认 + 15261d6 之前被 getSetting 固化的旧默认
+    /// （当时 Util.applicationSupport 还是「XIV on Mac」，不带 CN 段）。只迁移
+    /// GameConfigPath，不动 GamePath——旧版下载的游戏本体可能确实还在旧目录
+    private static var defaultLikeGameConfigPaths: Set<String> {
+        var paths: Set<String> = [defaultGameConfigLoc.path]
+        if let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask).last {
+            paths.insert(
+                support.appendingPathComponent("XIV on Mac/ffxivConfig").path)
+        }
+        return paths
+    }
     static var gameConfigPath: URL {
         get {
             // 国服客户端不往「文档\My Games」写配置和形象存档，而是写在游戏安装目录的
             // game/My Games/FINAL FANTASY XIV - A Realm Reborn/ 下（2026-12-12 实测，
             // FFXIV_CHARA_*.dat 全在那里，App Support 旧目录只有启动器自建的死文件）。
             // getSetting 会把旧默认值固化进 UserDefaults，所以只有用户真正自定义过
-            // （存储值不等于旧默认）才尊重存储值，否则一律从 gamePath 推导国服真实路径。
+            // （存储值不等于新旧任一默认）才尊重存储值，否则一律从 gamePath 推导国服真实路径。
+            // 复查第4轮 #7：旧默认（…/XIV on Mac/ffxivConfig）命中时一次性清掉陈旧键
             let stored = UserDefaults.standard.string(forKey: gameConfigPathKey)
-            if stored == nil || stored == defaultGameConfigLoc.path {
+            if stored == nil || defaultLikeGameConfigPaths.contains(stored!) {
+                if stored != nil {
+                    UserDefaults.standard.removeObject(forKey: gameConfigPathKey)
+                }
                 return gamePath.appendingPathComponent(
                     "game/My Games/FINAL FANTASY XIV - A Realm Reborn",
                     isDirectory: true)
