@@ -82,7 +82,8 @@ cd XIV-on-Mac
 xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Debug build
 ```
 
-- 依赖 Xcode 与 .NET 8 SDK（`~/.dotnet`，构建阶段会自动 `dotnet publish` NativeAOT 登录内核）。
+- 依赖 Xcode 与 .NET 10 SDK（`~/.dotnet`，构建阶段会自动 `dotnet publish` NativeAOT 登录内核，工程 TFM 为 `net10.0`）。
+- 依赖 Rust 工具链（cargo）：`Ensure xdelta shim dylib` 构建阶段会无条件 `cargo build --release`（自判增量，产物未变时秒级空跑）；未安装 cargo 且 dylib 已在时降级为告警沿用现有产物，缺失才硬失败。手工构建/排障入口：`XIV on Mac/XIVLauncher-CN/source/src/XIVLauncher.XdeltaShim/build-release.sh`。
 - wine 运行时（392 MB）不随仓库分发，需从 xom 包获取后放入 `XIV on Mac/wine/`。
 
 ---
