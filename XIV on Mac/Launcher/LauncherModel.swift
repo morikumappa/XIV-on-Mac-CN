@@ -909,6 +909,14 @@ final class LauncherModel: ObservableObject {
                 // P0-2：用户取消。已完成的包保留在 patchstore（.done 标记），重跑不重下不重复合并
                 await MainActor.run { patcher.cnFinish() }
                 status = "更新已中断，可重新点击更新继续"
+            case "incomplete":
+                // 复查 P0-1 / 第3轮 P1-4：后端版本未推进到目标（文件可能是混合版本），不报成功。
+                // patchstore 保留（含 .done 标记），重新更新可续跑补齐
+                await MainActor.run { patcher.cnFinish() }
+                status = "更新未完成，可重新点击更新继续"
+                notice = AppNotice(
+                    "更新未完成",
+                    "部分更新包没有应用完成，游戏文件可能不是完整的新版本。已下载的更新包已保留，重新点击更新会从断点继续。")
             case "disk-full":
                 status = "磁盘空间不足"
                 notice = AppNotice(
