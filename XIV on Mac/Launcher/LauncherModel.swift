@@ -1022,11 +1022,14 @@ final class LauncherModel: ObservableObject {
                 NSApp.hide(nil)
                 if let launchedPid {
                     runningGames += 1
-                    Task { await sdoMonitor(pid: launchedPid, waitsForExitCode: true) }
+                    // 记录启动时刻：正常关闭在 wine 下也常返回非零退出码（上游 xom 同款现象），
+                    // 「启动失败」弹窗只对短暂会话有意义，长会话非零退出不该打扰用户
+                    let launchedAt = Date()
+                    Task { await sdoMonitor(pid: launchedPid, waitsForExitCode: true, launchedAt: launchedAt) }
                 }
                 for pid in fallbackPids {
                     runningGames += 1
-                    Task { await sdoMonitor(pid: pid, waitsForExitCode: false) }
+                    Task { await sdoMonitor(pid: pid, waitsForExitCode: false, launchedAt: Date()) }
                 }
             } catch let error as SdoError {
                 CNLog.sdo.error("startGame 失败（SdoError）：\(error.message, privacy: .public)")
@@ -1057,7 +1060,7 @@ final class LauncherModel: ObservableObject {
 
     /// CN：等游戏进程退出（对应上游 monitor(process)）
     /// 注意铁律①：wine 主进程存活不代表游戏活着，这里只负责收状态，不判崩溃
-    private func sdoMonitor(pid: Int32, waitsForExitCode: Bool) async {
+    private func sdoMonitor(pid: Int32, waitsForExitCode: Bool, launchedAt: Date) async {
         var exitCode: Int32?
         if waitsForExitCode {
             // getExitCode 内部是 Process.WaitForExit：阻塞到进程退出并回收子进程，所以必须趁进程还在时调用
@@ -1069,15 +1072,20 @@ final class LauncherModel: ObservableObject {
             if kill(pid, 0) != 0 { break }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
-        gameExited(exitCode: exitCode)
+        gameExited(exitCode: exitCode, launchedAt: launchedAt)
     }
 
     /// 游戏退出后的收尾：计数、恢复状态、两个设置开关（原先国服路径上完全没生效）
-    private func gameExited(exitCode: Int32?) {
+    private func gameExited(exitCode: Int32?, launchedAt: Date) {
         runningGames = max(0, runningGames - 1)
         if !isBusy { restoreIdle() }
+        let sessionSeconds = Int(Date().timeIntervalSince(launchedAt))
+        Log.information(
+            "CN game exited after \(sessionSeconds)s with exit code \(exitCode.map(String.init) ?? "unknown")")
         // C# 侧出异常时返回 -42069/-69 哨兵值，负数一律当「拿不到退出码」，不误报启动失败
-        if let exitCode, exitCode > 0, Settings.nonZeroExitError {
+        // 「启动失败」弹窗只针对短暂会话：FFXIV 在 wine 下正常关闭也常返回非零退出码
+        // （上游 xom 同款现象），跑了几十分钟再退出显然不是「启动失败」，不再打扰
+        if let exitCode, exitCode > 0, sessionSeconds < 60, Settings.nonZeroExitError {
             NSApp.unhide(nil)
             notice = AppNotice("GAME_START_FAILURE", "GAME_START_FAILURE_INFORMATIONAL")
         } else if Settings.exitWithGame && runningGames == 0 && !isBusy {
