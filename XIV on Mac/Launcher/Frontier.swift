@@ -140,14 +140,29 @@ class Frontier {
     private static let sdoBannerURL =
         "https://cqnews.web.sdo.com/api/news/newsList?gameCode=ff&CategoryCode=5203&pageIndex=0&pageSize=8"
 
-    private static var sdoHeaders: OrderedDictionary<String, String> {
-        [
-            "User-Agent": String(cString: getUserAgent()),
-            "Accept": "application/json",
-            "Accept-Encoding": "gzip, deflate",
-            "Connection": "Keep-Alive",
+    // 复查第5轮：原 sdoHeaders（含 Accept-Encoding: gzip）随 libcurl 链一并弃用——
+    // URLSession 只在自己协商压缩时才自动解压，手写该头会拿到未解压字节导致 JSON 解码失败
+
+    /// 复查第5轮（公告/新闻被腾讯 EdgeOne 拦截）：cqnews.web.sdo.com 启用反爬策略后，
+    /// 系统 libcurl（SecureTransport 握手特征）一律被 567 拦截，同 UA/同头的 URLSession 实测 200。
+    /// 新闻/横幅这一条链整体从 HTTPClient.fetch（libcurl）切到 URLSession：
+    /// ephemeral（不共享缓存/cookie）+ 显式禁代理（对齐 libcurl 原行为：开不开代理都直连，
+    /// 不引入「用户一开代理出口变境外 IP 又被按地区拦」的新故障）；macOS 12 目标，
+    /// 不能用 14+ 才有的 proxyConfigurations。
+    /// 登录/更新/下载/修包仍走 HTTPClient.fetch 或 .NET（不在本策略影响面内，不要动）。
+    private static let sdoNewsSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 20
+        config.connectionProxyDictionary = [
+            kCFNetworkProxiesHTTPEnable: false,
+            kCFNetworkProxiesHTTPSEnable: false,
+            kCFNetworkProxiesSOCKSEnable: false,
+            kCFNetworkProxiesProxyAutoConfigEnable: false,
         ]
-    }
+        return URLSession(configuration: config)
+    }()
 
     struct SdoNewsItem: Codable {
         let id: String?
@@ -202,22 +217,45 @@ class Frontier {
         let Message: String?
     }
 
+    /// 新闻/横幅列表抓取（URLSession 通路，复查第5轮）。
+    /// 仅在 backgroundWork（GCD 全局队列）里调用——信号量阻塞写法不能上主线程。
+    /// 重试对齐 CN 侧 Headlines（3 次尝试、间隔 2 秒）：按单个请求重试，
+    /// info/banners 内部各连发 2 个请求，重跑整个 info 会变成 6 次请求。
+    /// 200 但正文不是 JSON（如验证码挑战页）不重试，直接失败返回 nil。
     private static func fetchSdoNews(_ urlString: String) -> [SdoNewsItem]? {
-        guard let url = URL(string: urlString),
-            let response = HTTPClient.fetch(
-                url: url, headers: sdoHeaders),
-            response.statusCode == 200
-        else {
-            Log.warning("[SDO News] 请求失败: \(urlString)")
-            return nil
+        guard let url = URL(string: urlString) else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(String(cString: getUserAgent()), forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Keep-Alive", forHTTPHeaderField: "Connection")
+
+        for attempt in 1...3 {
+            let semaphore = DispatchSemaphore(value: 0)
+            var status = 0
+            var body: Data?
+            sdoNewsSession.dataTask(with: request) { data, response, _ in
+                status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                body = data
+                semaphore.signal()  // 成功/失败/超时都必须 signal 一次
+            }.resume()
+            semaphore.wait()
+
+            guard status == 200, let body else {
+                Log.warning(
+                    "[SDO News] 请求失败（第 \(attempt)/3 次）: \(urlString) (status: \(status))")
+                if attempt < 3 { Thread.sleep(forTimeInterval: 2) }
+                continue
+            }
+            do {
+                return try JSONDecoder().decode(SdoNewsResponse.self, from: body).Data
+            } catch {
+                let preview = String(data: body, encoding: .utf8)?.prefix(500) ?? "<non-utf8>"
+                Log.warning("[SDO News] JSON 解码失败: \(error.localizedDescription). Body: \(preview)")
+                return nil
+            }
         }
-        do {
-            return try JSONDecoder().decode(SdoNewsResponse.self, from: response.body).Data
-        } catch {
-            let preview = String(data: response.body, encoding: .utf8)?.prefix(500) ?? "<non-utf8>"
-            Log.warning("[SDO News] JSON 解码失败: \(error.localizedDescription). Body: \(preview)")
-            return nil
-        }
+        return nil
     }
 
     private static func sdoNewsURL(for item: SdoNewsItem) -> String {
@@ -336,8 +374,10 @@ class Frontier {
     }
 
     static var lodestoneURL: URL {
-        // 国服对照：原 Lodestone 链接替换为国服官网
-        URL(string: "https://ffxiv.sdo.com")!
+        // 国服对照：原 Lodestone 链接替换为国服官网。
+        // 复查第5轮 P1-3：ffxiv.sdo.com 已失效（CNAME nonexist.sdo.com，443 拒绝），
+        // 新闻拉不到时面板上的「访问官网」点不开；换实测 200 的官网新闻页
+        URL(string: "https://ff.web.sdo.com/web8/index.html")!
     }
 
     /// 国际服对照源（当前未使用；若启用国际服对照模式可切回）
