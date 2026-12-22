@@ -230,17 +230,34 @@ class Frontier {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Keep-Alive", forHTTPHeaderField: "Connection")
 
+        /// 跨线程结果盒子（复查第5轮 A2.2）：completion 在 URLSession 队列写、
+        /// 本线程读，信号量建立先后关系；等待本身有 25s 超时兜底，极端情况下
+        /// completion 迟到也只是本次按失败计，不会再有永久阻塞。
+        /// 函数局部类型不能带类级 private（成员级可以），作用域天然受限
+        final class NewsResultBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _status = 0
+            private var _body: Data?
+            var status: Int { lock.lock(); defer { lock.unlock() }; return _status }
+            var body: Data? { lock.lock(); defer { lock.unlock() }; return _body }
+            func fill(_ s: Int, _ d: Data?) {
+                lock.lock(); _status = s; _body = d; lock.unlock()
+            }
+        }
+
         for attempt in 1...3 {
             let semaphore = DispatchSemaphore(value: 0)
-            var status = 0
-            var body: Data?
+            let result = NewsResultBox()
             sdoNewsSession.dataTask(with: request) { data, response, _ in
-                status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                body = data
+                result.fill((response as? HTTPURLResponse)?.statusCode ?? 0, data)
                 semaphore.signal()  // 成功/失败/超时都必须 signal 一次
             }.resume()
-            semaphore.wait()
+            // A2.1：带超时等待。completion 极端不回调（系统挂起等）时按本次失败重试，
+            // 不能永久阻塞——否则 refreshingNews/loadingNews 永不复位，本会话新闻不再刷新
+            let timedOut = semaphore.wait(timeout: .now() + 25) == .timedOut
 
+            let status = timedOut ? 0 : result.status
+            let body = timedOut ? nil : result.body
             guard status == 200, let body else {
                 Log.warning(
                     "[SDO News] 请求失败（第 \(attempt)/3 次）: \(urlString) (status: \(status))")
