@@ -434,7 +434,10 @@ struct SdoInstallView: View {
             do {
                 // 空间预检：源目录总字节数 + 1GB slack，不够就先说明，别复制到一半磁盘满
                 // （不复制 My Games 时不把它计入空间需求，避免高估——复查 P2-10）
-                let neededBytes = Self.directoryBytes(sourceGameDir, skippingMyGames: !copyMyGames)
+                // C1（复查第5轮）：递归枚举 110GB 源目录可能耗时数秒到数十秒，挪后台避免卡 UI
+                let neededBytes = try await backgroundWork {
+                    Self.directoryBytes(sourceGameDir, skippingMyGames: !copyMyGames)
+                }
                 if let values = try? targetDir.resourceValues(
                     forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
                     let free = values.volumeAvailableCapacityForImportantUsage,
