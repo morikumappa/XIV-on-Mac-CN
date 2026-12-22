@@ -7,5 +7,5 @@
 	url = https://github.com/marzent/winecx
 [submodule "XIV on Mac/XIVLauncher-CN/source"]
 	path = XIV on Mac/XIVLauncher-CN/source
-	url = git@github.com:morikumappa/FFXIVQuickLauncher.git
+	url = https://github.com/morikumappa/FFXIVQuickLauncher.git
 	branch = xivlauncher-cn
