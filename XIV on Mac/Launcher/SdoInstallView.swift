@@ -304,6 +304,25 @@ struct SdoInstallView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// 目标目录所在卷的可用字节数。volumeAvailableCapacityForImportantUsage 在部分外置卷
+    /// （exFAT 移动硬盘、磁盘映像）上返回 0——issue #2：886 GB 的外置盘上该 key 为 0，
+    /// volumeAvailableCapacity 返回正确值——因此取两个 key 的 max：正常 APFS 卷上前者 ≥
+    /// 后者，max 不改变行为；异常卷上自动落到真实余量。两个 key 都拿不到返回 nil，
+    /// 调用方放行（预检只是友好提示，实际写入报错兜底）。
+    private static func freeDiskBytes(at url: URL) -> Int64? {
+        guard
+            let values = try? url.resourceValues(
+                forKeys: [
+                    .volumeAvailableCapacityForImportantUsageKey,
+                    .volumeAvailableCapacityKey,
+                ])
+        else { return nil }
+        // 注意两个 key 类型不同：ForImportantUsage 是 Int64?，volumeAvailableCapacity 是 Int?
+        return max(
+            values.volumeAvailableCapacityForImportantUsage ?? 0,
+            Int64(values.volumeAvailableCapacity ?? 0))
+    }
+
     /// 预检 + 交接：清单比对给出待下载量、磁盘空间预检，全过才切全局目录并关闭本窗口，
     /// 下载交给主面板 sdoRepairGame(asInstall: true)——错误都留在本面板展示，交接后不再回头。
     /// Task 存进 checkTask（复查第4轮 #4）：取消后在每个有副作用的步骤前截断——
@@ -356,9 +375,7 @@ struct SdoInstallView: View {
 
                 // 磁盘空间预检：不够就立刻明说，别让用户下了半小时才发现
                 // （余量按清单总字节 + 1GB slack；实际还会多占 tmp/替换间隙，但预检只是友好提示）
-                if let values = try? targetDir.resourceValues(
-                    forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-                    let free = values.volumeAvailableCapacityForImportantUsage,
+                if let free = Self.freeDiskBytes(at: targetDir),
                     free < bytes + 1_000_000_000
                 {
                     await MainActor.run {
@@ -438,9 +455,7 @@ struct SdoInstallView: View {
                 let neededBytes = try await backgroundWork {
                     Self.directoryBytes(sourceGameDir, skippingMyGames: !copyMyGames)
                 }
-                if let values = try? targetDir.resourceValues(
-                    forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-                    let free = values.volumeAvailableCapacityForImportantUsage,
+                if let free = Self.freeDiskBytes(at: targetDir),
                     free < neededBytes + 1_000_000_000
                 {
                     await MainActor.run {
