@@ -1,0 +1,79 @@
+name: CN Release Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cn]
+    tags: ['CN-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      WINE_RUNTIME_VERSION: 11.17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download wine runtime
+        run: |
+          cd "XIV on Mac"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/wine-runtime-${WINE_RUNTIME_VERSION}"
+          curl --fail --location --retry 3 -o wine.zip "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip"
+          curl --fail --location --retry 3 -o wine.zip.sha256 "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
+          echo "$(cat wine.zip.sha256)" | shasum -a 256 -c -
+          ditto -x -k wine.zip .
+          rm wine.zip wine.zip.sha256
+          test -x wine/bin/wine || { echo "::error::wine/bin/wine missing after extraction"; exit 1; }
+
+      - name: Build (Release, ad-hoc signed)
+        run: |
+          xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build | tail -30
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Verify product signature and bundle
+        run: |
+          app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
+          echo "Product: $app"
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier'
+          test -x "$app/Contents/Resources/wine/bin/wine"
+          test -s "$app/Contents/Frameworks/XIVLauncher.NativeAOT.dylib"
+
+      - name: Package zip
+        run: |
+          app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
+          name="XIV-on-Mac-CN-${GITHUB_REF_NAME#CN-}-arm64.zip"
+          [ "$GITHUB_REF_TYPE" != "tag" ] && name="XIV-on-Mac-CN-cn-${GITHUB_SHA::7}-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$name"
+          shasum -a 256 "$name" > "$name.sha256"
+          echo "ZIP_NAME=$name" >> "$GITHUB_ENV"
+          ls -lh "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+
+      - name: Attach to tag release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" \
+              --prerelease --generate-notes --title "XIV on Mac CN ${GITHUB_REF_NAME#CN-}"
+          fi
