@@ -17,8 +17,13 @@ jobs:
       WINE_RUNTIME_VERSION: 11.17
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      - name: Init build submodules
+        run: |
+          # 只拉构建需要的两个 submodule，跳过 wine-builder/source（winecx 源码树数百 MB，构建用不到）
+          git submodule update --init --depth 1 \
+            "XIV on Mac/XIVLauncher.NativeAOT/source" \
+            "XIV on Mac/XIVLauncher-CN/source"
 
       - uses: actions/setup-dotnet@v4
         with:
