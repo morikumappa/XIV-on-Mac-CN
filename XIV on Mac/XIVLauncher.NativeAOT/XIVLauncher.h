@@ -30,7 +30,7 @@ const char *trySdoStartGame(const char *loginResult);
 /* CN 启动进度轮询（卫月更新重试透传）：trySdoStartGame 阻塞期间轮询，
    返回 {"Phase":"idle|session|endpoint|dalamud-wait|inject|launch-plain|done","DalamudState":…,
    "Retry":n,"MaxTries":n,"SkipReason":""}——Retry=卫月更新已失败次数，SkipReason 非空 =
-   等待超时("timeout")/更新失败("update-failed")已跳过注入回退无卫月直启 */
+   等待超时("timeout")/更新失败("update-failed")/版本未适配("outdated")已跳过注入回退无卫月直启 */
 const char *trySdoLaunchProgress(void);
 
 /* CN 卫月状态（P3）：返回 {"State":"Unknown|Running|Done|NoIntegrity","CurrentVersion":…,"TargetVersion":…,

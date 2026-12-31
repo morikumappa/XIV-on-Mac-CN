@@ -1023,8 +1023,17 @@ final class LauncherModel: ObservableObject {
                 let dalamudSkipped: Bool
                 if let skip = (try? SdoBridge.launchProgress())?.SkipReason, !skip.isEmpty {
                     dalamudSkipped = true
-                    let reason = skip == "timeout" ? "卫月更新超时" : "卫月更新失败"
-                    notice = AppNotice("未注入卫月", "\(reason)，本次已直接启动游戏。")
+                    let body: String
+                    switch skip {
+                    case "timeout":
+                        body = "卫月更新超时，本次已直接启动游戏。"
+                    case "outdated":
+                        // 版本未适配：明确告知且无需手动关卫月，适配后自动恢复
+                        body = "卫月暂不支持当前游戏版本，本次已直接启动游戏；卫月适配后将自动恢复注入。"
+                    default:
+                        body = "卫月更新失败，本次已直接启动游戏。"
+                    }
+                    notice = AppNotice("未注入卫月", body)
                 } else {
                     dalamudSkipped = false
                 }
@@ -1073,7 +1082,14 @@ final class LauncherModel: ObservableObject {
         // 判断必须放在阶段分支之前；Phase=done（startGame 返回前已置位）之后返回 nil，
         // 避免取消竞态把旧文案写到最终状态之后
         if let skip = p.SkipReason, !skip.isEmpty, p.Phase != "done" {
-            return skip == "timeout" ? "卫月更新超时，本次不注入卫月" : "卫月更新失败，本次不注入卫月"
+            switch skip {
+            case "timeout":
+                return "卫月更新超时，本次不注入卫月"
+            case "outdated":
+                return "卫月暂不支持当前游戏版本，本次不注入卫月"
+            default:
+                return "卫月更新失败，本次不注入卫月"
+            }
         }
         switch p.Phase {
         case "session", "endpoint":
