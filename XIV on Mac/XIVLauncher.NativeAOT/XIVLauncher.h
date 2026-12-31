@@ -35,7 +35,8 @@ const char *trySdoStartGame(const char *loginResult);
 const char *trySdoLaunchProgress(void);
 
 /* CN 卫月状态（P3）：返回 {"State":"Unknown|Running|Done|NoIntegrity","CurrentVersion":…,"TargetVersion":…,
-   "SupportedGameVer":…,"GameVer":…,"Compatible":bool}——当前已装版本/目标版本（aonyx）/兼容性 */
+   "SupportedGameVer":…,"GameVer":…,"Compatible":bool|null}——当前已装版本/目标版本（aonyx）/兼容性，
+   Compatible=null=信息不全无法判定（UI 显示「—」） */
 const char *tryDalamudStatus(void);
 
 /* CN 完整性校验（V3 修复工具地基）：V3 官方清单逐文件比对，deep=false 只比 size，deep=true 全量 MD5。
