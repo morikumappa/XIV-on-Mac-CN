@@ -1030,6 +1030,8 @@ final class LauncherModel: ObservableObject {
                     case "outdated":
                         // 版本未适配：明确告知且无需手动关卫月，适配后自动恢复
                         body = "卫月暂不支持当前游戏版本，本次已直接启动游戏；卫月适配后将自动恢复注入。"
+                    case "inject-failed":
+                        body = "卫月注入失败，本次已直接启动游戏。"
                     default:
                         body = "卫月更新失败，本次已直接启动游戏。"
                     }
@@ -1087,6 +1089,8 @@ final class LauncherModel: ObservableObject {
                 return "卫月更新超时，本次不注入卫月"
             case "outdated":
                 return "卫月暂不支持当前游戏版本，本次不注入卫月"
+            case "inject-failed":
+                return "卫月注入失败，本次不注入卫月"
             default:
                 return "卫月更新失败，本次不注入卫月"
             }

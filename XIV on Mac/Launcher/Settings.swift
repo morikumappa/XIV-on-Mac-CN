@@ -248,8 +248,14 @@ public enum Settings {
             UserDefaults.standard.bool(forKey: dalamudSettingsKey)
         }
         set {
+            let wasEnabled = UserDefaults.standard.bool(forKey: dalamudSettingsKey)
             UserDefaults.standard.set(newValue, forKey: dalamudSettingsKey)
             syncToXL()
+            // CN：启动器只在卫月开启时才预热更新（关闭状态下不再后台下载几百 MB）；
+            // 从未开启→开启时立即触发一轮，否则启动游戏时等不到就绪只能超时
+            if newValue && !wasEnabled {
+                updateDalamud(Settings.dalamudBetaKind, Settings.dalamudBetaKey)
+            }
         }
     }
 

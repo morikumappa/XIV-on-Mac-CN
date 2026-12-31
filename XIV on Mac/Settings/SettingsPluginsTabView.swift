@@ -57,16 +57,21 @@ struct SettingsPluginsTabView: View {
                     HStack {
                         Text("SETTINGS_PLUGINS_DALAMUD_COMPATIBILITY")
                         Spacer()
-                        if status.Compatible {
-                            Label(
-                                "SETTINGS_PLUGINS_DALAMUD_COMPATIBLE",
-                                systemImage: "checkmark.circle.fill"
-                            ).foregroundStyle(.green)
+                        if let compatible = status.Compatible {
+                            if compatible {
+                                Label(
+                                    "SETTINGS_PLUGINS_DALAMUD_COMPATIBLE",
+                                    systemImage: "checkmark.circle.fill"
+                                ).foregroundStyle(.green)
+                            } else {
+                                Label(
+                                    "SETTINGS_PLUGINS_DALAMUD_INCOMPATIBLE",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                ).foregroundStyle(.orange)
+                            }
                         } else {
-                            Label(
-                                "SETTINGS_PLUGINS_DALAMUD_INCOMPATIBLE",
-                                systemImage: "exclamationmark.triangle.fill"
-                            ).foregroundStyle(.orange)
+                            // 拿不到已装卫月/游戏版本，无法判定——不再误报「不兼容」
+                            Text("—").foregroundStyle(.secondary)
                         }
                     }
                     HStack {
@@ -217,7 +222,8 @@ struct DalamudStatus: Codable {
     let TargetVersion: String
     let SupportedGameVer: String
     let GameVer: String
-    let Compatible: Bool
+    /// null = 无法判定（信息缺失），UI 显示「—」
+    let Compatible: Bool?
 }
 
 extension SettingsPluginsTabView {

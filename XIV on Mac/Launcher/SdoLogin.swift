@@ -162,7 +162,7 @@ struct SdoV3ProgressOutcome: Codable {
 /// Phase = idle/session/endpoint/dalamud-wait/inject/launch-plain/done；
 /// Retry/MaxTries = 卫月更新失败次数与上限（对应日志 [DUPDATE] try n/MaxTries）；
 /// SkipReason = 本次跳过卫月注入回退直启的原因："" 正常注入 / "timeout" 等待超时 /
-/// "update-failed" 更新失败 / "outdated" 卫月不支持当前游戏版本
+/// "update-failed" 更新失败 / "outdated" 卫月不支持当前游戏版本 / "inject-failed" 注入阶段失败
 struct SdoLaunchProgressOutcome: Codable {
     let Phase: String
     let DalamudState: String
