@@ -161,13 +161,13 @@ struct SdoV3ProgressOutcome: Codable {
 /// 启动进度轮询（trySdoStartGame 阻塞期间 ~0.5s 一次）：
 /// Phase = idle/session/endpoint/dalamud-wait/inject/launch-plain/done；
 /// Retry/MaxTries = 卫月更新失败次数与上限（对应日志 [DUPDATE] try n/MaxTries）；
-/// TimedOut = 等待卫月就绪超时（5 分钟），已回退无卫月直启
+/// SkipReason = 本次跳过卫月注入回退直启的原因："" 正常注入 / "timeout" 等待超时 / "update-failed" 更新失败
 struct SdoLaunchProgressOutcome: Codable {
     let Phase: String
     let DalamudState: String
     let Retry: Int
     let MaxTries: Int
-    let TimedOut: Bool
+    let SkipReason: String?
 }
 
 struct SdoError: LocalizedError {
