@@ -27,6 +27,11 @@ const char *trySdoPushLoginCancel(int handle);
    P3 卫月：设置开启卫月注入时（loadConfig 的 dalamudLoadMethod != ACLonly），改由 Dalamud.Injector.exe 在 prefix 内拉起游戏 */
 const char *trySdoStartGame(const char *loginResult);
 
+/* CN 启动进度轮询（卫月更新重试透传）：trySdoStartGame 阻塞期间轮询，
+   返回 {"Phase":"idle|session|endpoint|dalamud-wait|inject|launch-plain|done","DalamudState":…,
+   "Retry":n,"MaxTries":n,"TimedOut":bool}——Retry=卫月更新已失败次数，TimedOut=等待超时已跳过注入 */
+const char *trySdoLaunchProgress(void);
+
 /* CN 卫月状态（P3）：返回 {"State":"Unknown|Running|Done|NoIntegrity","CurrentVersion":…,"TargetVersion":…,
    "SupportedGameVer":…,"GameVer":…,"Compatible":bool}——当前已装版本/目标版本（aonyx）/兼容性 */
 const char *tryDalamudStatus(void);

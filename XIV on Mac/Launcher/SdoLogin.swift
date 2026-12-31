@@ -158,6 +158,18 @@ struct SdoV3ProgressOutcome: Codable {
     let IsByteProgress: Bool?
 }
 
+/// 启动进度轮询（trySdoStartGame 阻塞期间 ~0.5s 一次）：
+/// Phase = idle/session/endpoint/dalamud-wait/inject/launch-plain/done；
+/// Retry/MaxTries = 卫月更新失败次数与上限（对应日志 [DUPDATE] try n/MaxTries）；
+/// TimedOut = 等待卫月就绪超时（5 分钟），已回退无卫月直启
+struct SdoLaunchProgressOutcome: Codable {
+    let Phase: String
+    let DalamudState: String
+    let Retry: Int
+    let MaxTries: Int
+    let TimedOut: Bool
+}
+
 struct SdoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -299,6 +311,11 @@ enum SdoBridge {
             sdoLog.notice("startGame ok：pid=\(r.Pid)")
             return r
         } catch { logPayload(payload, ok: false); throw error }
+    }
+
+    /// 启动进度轮询：只读后端静态快照，非阻塞级开销，可在轮询循环里直接调
+    static func launchProgress() throws -> SdoLaunchProgressOutcome {
+        try call(read(trySdoLaunchProgress()), as: SdoLaunchProgressOutcome.self)
     }
 
     // MARK: 版本检查（P5 §9.1：POST {AreaPatch}/shanda_release_chs_game/{ver}）

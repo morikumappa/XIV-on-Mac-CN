@@ -1003,6 +1003,17 @@ final class LauncherModel: ObservableObject {
                 }
                 phase = .login
                 status = "正在启动游戏…"
+                // trySdoStartGame 阻塞期间轮询启动进度透传到状态栏（卫月更新重试等阶段原先只进日志，
+                // 2026-12-27 卡「正在启动游戏」2 分半用户无感知）。轮询导出只读 volatile 快照，开销可忽略；
+                // startGame 返回（含抛错离开 do 块）即经 defer 取消
+                let progressTask = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        guard let p = try? SdoBridge.launchProgress() else { continue }
+                        if let text = Self.launchStatusText(p) { status = text }
+                    }
+                }
+                defer { progressTask.cancel() }
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
                 // C# 侧等不到游戏窗口时返回 0：进程可能还在起。原先这里直接 return，状态栏写
@@ -1040,6 +1051,24 @@ final class LauncherModel: ObservableObject {
                 notice = AppNotice("启动失败", error.localizedDescription)
                 status = "启动失败"
             }
+        }
+    }
+
+    /// trySdoLaunchProgress 快照 → 状态栏文案；nil = 不变更（保持上一条）
+    private static func launchStatusText(_ p: SdoLaunchProgressOutcome) -> String? {
+        switch p.Phase {
+        case "session", "endpoint":
+            return "正在连接国服服务器…"
+        case "dalamud-wait":
+            if p.TimedOut { return "卫月更新超时，本次不注入卫月" }
+            if p.Retry > 0 { return "正在更新卫月（重试 \(p.Retry)/\(p.MaxTries)）…" }
+            return "正在准备卫月…"
+        case "inject":
+            return "正在注入卫月…"
+        case "launch-plain":
+            return "正在启动游戏…"
+        default:
+            return nil
         }
     }
 
