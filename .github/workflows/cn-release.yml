@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-latest 指向的 macOS 26 ARM 池容量长期紧张（排队 15 分钟未抢到即取消），换 macos-15 池
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       WINE_RUNTIME_VERSION: 11.17
