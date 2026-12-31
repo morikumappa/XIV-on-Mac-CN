@@ -11,9 +11,7 @@ permissions:
 
 jobs:
   build:
-    # ARM 托管池（macos-latest / macos-15）连续四轮排队 15 分钟抢不到 runner，换 Intel 池；
-    # 构建目标仍是 arm64（Xcode 与 NativeAOT 均支持在 Intel 主机上交叉编译 arm64）
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 90
     env:
       WINE_RUNTIME_VERSION: 11.17
