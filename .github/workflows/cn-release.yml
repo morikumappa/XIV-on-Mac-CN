@@ -51,8 +51,9 @@ jobs:
 
       - name: Build (Release, ad-hoc signed)
         run: |
-          # 部署目标跟随所选 Xcode SDK 的 RECOMMENDED 值（与本地机制一致），不显式钉死
-          xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build | tail -30
+          # 钉死与本地一致的 14.0：各 runner SDK 的 RECOMMENDED 值偏低（<12）会让 iso8601 报错，
+          # 而代码里有 macOS 14 API（钉 13.5 会报 @available 错），14.0 恰好覆盖
+          xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build MACOSX_DEPLOYMENT_TARGET=14.0 | tail -30
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Verify product signature and bundle
