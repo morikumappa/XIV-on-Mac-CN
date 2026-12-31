@@ -1003,7 +1003,42 @@ final class LauncherModel: ObservableObject {
                 }
                 phase = .login
                 status = "正在启动游戏…"
+                // trySdoStartGame 阻塞期间轮询启动进度透传到状态栏（卫月更新重试等阶段原先只进日志，
+                // 2026-12-27 卡「正在启动游戏」2 分半用户无感知）。轮询导出只读 volatile 快照，开销可忽略；
+                // startGame 返回（含抛错离开 do 块）即经 defer 取消
+                let progressTask = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        guard let p = try? SdoBridge.launchProgress() else { continue }
+                        // 取消复检：defer 的 cancel 是异步的，取消瞬间可能已拿到旧快照——
+                        // 不复检会把迟到文案盖到 catch 的「启动失败」或成功态之上
+                        if !Task.isCancelled, let text = Self.launchStatusText(p) { status = text }
+                    }
+                }
+                defer { progressTask.cancel() }
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
+                // 卫月被跳过（超时/更新失败回退直启）时给确定性提示：C# 置完 SkipReason 立刻改
+                // Phase，0.5s 轮询基本撞不上，不能只靠轮询文案。alert 模态，启动器隐藏后在
+                // 下次唤出时弹出（成功路径的 NSApp.hide 行为不动）
+                let dalamudSkipped: Bool
+                if let skip = (try? SdoBridge.launchProgress())?.SkipReason, !skip.isEmpty {
+                    dalamudSkipped = true
+                    let body: String
+                    switch skip {
+                    case "timeout":
+                        body = "卫月更新超时，本次已直接启动游戏。"
+                    case "outdated":
+                        // 版本未适配：明确告知且无需手动关卫月，适配后自动恢复
+                        body = "卫月暂不支持当前游戏版本，本次已直接启动游戏；卫月适配后将自动恢复注入。"
+                    case "inject-failed":
+                        body = "卫月注入失败，本次已直接启动游戏。"
+                    default:
+                        body = "卫月更新失败，本次已直接启动游戏。"
+                    }
+                    notice = AppNotice("未注入卫月", body)
+                } else {
+                    dalamudSkipped = false
+                }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
                 // C# 侧等不到游戏窗口时返回 0：进程可能还在起。原先这里直接 return，状态栏写
                 // 「游戏已启动」却不计数不监控——游戏真在跑时两个退出相关设置和状态栏都会失灵
@@ -1015,7 +1050,7 @@ final class LauncherModel: ObservableObject {
                 }
                 // 与上游对齐：进入 playing 态（标题行手柄图标），并监听游戏进程退出
                 launched = true
-                status = "游戏运行中"
+                status = dalamudSkipped ? "游戏运行中（未注入卫月）" : "游戏运行中"
                 phase = .playing
                 // 与上游 LauncherModel 启动路径对齐：游戏拉起成功后隐藏启动器
                 // （退出侧 gameExited 的 NSApp.unhide 依赖这一半，之前只对齐了一半）
@@ -1040,6 +1075,38 @@ final class LauncherModel: ObservableObject {
                 notice = AppNotice("启动失败", error.localizedDescription)
                 status = "启动失败"
             }
+        }
+    }
+
+    /// trySdoLaunchProgress 快照 → 状态栏文案；nil = 不变更（保持上一条）
+    private static func launchStatusText(_ p: SdoLaunchProgressOutcome) -> String? {
+        // 跳过卫月（超时/更新失败）时 C# 置完 SkipReason 立刻把 Phase 改成 launch-plain，
+        // 判断必须放在阶段分支之前；Phase=done（startGame 返回前已置位）之后返回 nil，
+        // 避免取消竞态把旧文案写到最终状态之后
+        if let skip = p.SkipReason, !skip.isEmpty, p.Phase != "done" {
+            switch skip {
+            case "timeout":
+                return "卫月更新超时，本次不注入卫月"
+            case "outdated":
+                return "卫月暂不支持当前游戏版本，本次不注入卫月"
+            case "inject-failed":
+                return "卫月注入失败，本次不注入卫月"
+            default:
+                return "卫月更新失败，本次不注入卫月"
+            }
+        }
+        switch p.Phase {
+        case "session", "endpoint":
+            return "正在连接国服服务器…"
+        case "dalamud-wait":
+            if p.Retry > 0 { return "正在更新卫月（重试 \(p.Retry)/\(p.MaxTries)）…" }
+            return "正在准备卫月…"
+        case "inject":
+            return "正在注入卫月…"
+        case "launch-plain":
+            return "正在启动游戏…"
+        default:
+            return nil
         }
     }
 
