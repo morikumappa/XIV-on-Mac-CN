@@ -28,11 +28,11 @@ jobs:
         run: |
           cd "XIV on Mac"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/wine-runtime-${WINE_RUNTIME_VERSION}"
-          curl --fail --location --retry 3 -o wine.zip "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip"
-          curl --fail --location --retry 3 -o wine.zip.sha256 "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
-          echo "$(cat wine.zip.sha256)" | shasum -a 256 -c -
-          ditto -x -k wine.zip .
-          rm wine.zip wine.zip.sha256
+          curl --fail --location --retry 3 -o "wine-runtime-${WINE_RUNTIME_VERSION}.zip" "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip"
+          curl --fail --location --retry 3 -o "wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256" "$base/wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
+          shasum -a 256 -c "wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
+          ditto -x -k "wine-runtime-${WINE_RUNTIME_VERSION}.zip" .
+          rm "wine-runtime-${WINE_RUNTIME_VERSION}.zip" "wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
           test -x wine/bin/wine || { echo "::error::wine/bin/wine missing after extraction"; exit 1; }
 
       - name: Build (Release, ad-hoc signed)
