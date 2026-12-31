@@ -40,9 +40,18 @@ jobs:
           rm "wine-runtime-${WINE_RUNTIME_VERSION}.zip" "wine-runtime-${WINE_RUNTIME_VERSION}.zip.sha256"
           test -x wine/bin/wine || { echo "::error::wine/bin/wine missing after extraction"; exit 1; }
 
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app | sort -V
+          newest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+
       - name: Build (Release, ad-hoc signed)
         run: |
-          xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build | tail -30
+          # 固定部署目标：runner 旧 SDK 的 RECOMMENDED_MACOSX_DEPLOYMENT_TARGET 偏低，
+          # 会让 iso8601 等 macOS 12+ API 编译报错；13.5 与 wine 构建口径一致
+          xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build MACOSX_DEPLOYMENT_TARGET=13.5 | tail -30
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Verify product signature and bundle
