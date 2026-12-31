@@ -250,7 +250,11 @@ extension SettingsPluginsTabView {
                 if let betaKey = selectedBranch?.key {
                     Settings.dalamudBetaKey = betaKey
                 }
-                updateDalamud(dalamudBetaKind, Settings.dalamudBetaKey)
+                // 卫月关闭时只记下分支选择，不触发下载（与启动器「关闭不预热」一致）；
+                // 打开开关时 Settings.dalamudEnabled setter 会用当前分支触发一轮
+                if Settings.dalamudEnabled {
+                    updateDalamud(dalamudBetaKind, Settings.dalamudBetaKey)
+                }
             }
         }
 
@@ -355,7 +359,10 @@ extension SettingsPluginsTabView {
                         self.dalamudBetaKind = ""
                     }
                 }
-                updateDalamud(dalamudBetaKind, Settings.dalamudBetaKey)
+                // 卫月关闭时打开设置页不再自动触发下载（分支列表照常刷新展示）
+                if Settings.dalamudEnabled {
+                    updateDalamud(dalamudBetaKind, Settings.dalamudBetaKey)
+                }
 
             } catch {
                 await MainActor.run {
