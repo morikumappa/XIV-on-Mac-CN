@@ -108,7 +108,8 @@ jobs:
             "https://github.com/sparkle-project/Sparkle/releases/download/2.6.4/Sparkle-2.6.4.tar.xz"
           tar -xf sparkle.tar.xz
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > ed-key.pem
-          sig=$(Sparkle.framework/Versions/B/bin/sign_update --ed-key-file ed-key.pem "$ZIP_NAME")
+          # 发行包布局：bin/ 与 Sparkle.framework/ 同级（框架内不打包 CLI 工具）
+          sig=$(./bin/sign_update --ed-key-file ed-key.pem "$ZIP_NAME")
           rm -f ed-key.pem sparkle.tar.xz
           edSig=$(printf '%s' "$sig" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
           sigLen=$(printf '%s' "$sig" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')
