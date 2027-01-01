@@ -121,6 +121,10 @@ jobs:
           dlUrl="https://github.com/${GH_REPO}/releases/download/${GITHUB_REF_NAME}/${ZIP_NAME}"
 
           mkdir -p appcast
+          # 专用 appcast 固定 Release 首次自动创建（后续发版只覆盖里面的 appcast.xml）
+          gh release view appcast > /dev/null 2>&1 || \
+            gh release create appcast --prerelease --title "更新源（Sparkle appcast）" \
+            --notes "Sparkle 自动更新源固定资产，CI 每次发版覆盖 appcast.xml，请勿删除本 Release。"
           if gh release view appcast --json assets -q '.assets[].name' 2>/dev/null | grep -qx appcast.xml; then
             gh release download appcast --pattern appcast.xml -D appcast --clobber
           else
