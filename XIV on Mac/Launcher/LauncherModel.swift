@@ -144,6 +144,8 @@ final class LauncherModel: ObservableObject {
     private var launcherUpdatePending = true
     private var pendingAutoLogin = false
     private var autoLoginSuppressed = false
+    /// 「未注入卫月」弹窗被用户点掉后要隐藏主界面（§sdoStartGame：弹窗先行、确认后收起）
+    private var hideWhenNoticeDismissed = false
     private let bannerImages = MemoryPrefetchCache<NSImage> { url in
         try? await backgroundWork { Frontier.fetchImage(url: url) }
     }
@@ -176,6 +178,13 @@ final class LauncherModel: ObservableObject {
                 {
                     self.oneTimePassword = info
                 }
+            }.store(in: &observers)
+        // 「未注入卫月」弹窗的确认动作绑隐藏：SwiftUI alert 关闭时 binding 归 nil，在此收起主界面
+        $notice
+            .receive(on: DispatchQueue.main).sink { [weak self] value in
+                guard let self, value == nil, self.hideWhenNoticeDismissed else { return }
+                self.hideWhenNoticeDismissed = false
+                NSApp.hide(nil)
             }.store(in: &observers)
     }
 
@@ -1021,23 +1030,30 @@ final class LauncherModel: ObservableObject {
                 // Phase，0.5s 轮询基本撞不上，不能只靠轮询文案。alert 模态，启动器隐藏后在
                 // 下次唤出时弹出（成功路径的 NSApp.hide 行为不动）
                 let dalamudSkipped: Bool
+                let skipBody: String?
                 if let skip = (try? SdoBridge.launchProgress())?.SkipReason, !skip.isEmpty {
                     dalamudSkipped = true
-                    let body: String
                     switch skip {
                     case "timeout":
-                        body = "卫月更新超时，本次已直接启动游戏。"
+                        skipBody = "卫月更新超时，本次已直接启动游戏。"
                     case "outdated":
                         // 版本未适配：明确告知且无需手动关卫月，适配后自动恢复
-                        body = "卫月暂不支持当前游戏版本，本次已直接启动游戏；卫月适配后将自动恢复注入。"
+                        skipBody = "卫月暂不支持当前游戏版本，本次已直接启动游戏；卫月适配后将自动恢复注入。"
                     case "inject-failed":
-                        body = "卫月注入失败，本次已直接启动游戏。"
+                        skipBody = "卫月注入失败，本次已直接启动游戏。"
                     default:
-                        body = "卫月更新失败，本次已直接启动游戏。"
+                        skipBody = "卫月更新失败，本次已直接启动游戏。"
                     }
-                    notice = AppNotice("未注入卫月", body)
                 } else {
                     dalamudSkipped = false
+                    skipBody = nil
+                }
+                // 跳过卫月先弹窗（游戏此时已在后台运行）：主界面不立即隐藏，用户点掉弹窗后由
+                // hideWhenNoticeDismissed 观察者收起（§init）。不能用 NSAlert.runModal 阻塞
+                // （用户不要模态），SwiftUI alert 直接赋值即可
+                if let skipBody {
+                    hideWhenNoticeDismissed = true
+                    notice = AppNotice("未注入卫月", skipBody)
                 }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
                 // C# 侧等不到游戏窗口时返回 0：进程可能还在起。原先这里直接 return，状态栏写
@@ -1053,8 +1069,9 @@ final class LauncherModel: ObservableObject {
                 status = dalamudSkipped ? "游戏运行中（未注入卫月）" : "游戏运行中"
                 phase = .playing
                 // 与上游 LauncherModel 启动路径对齐：游戏拉起成功后隐藏启动器
-                // （退出侧 gameExited 的 NSApp.unhide 依赖这一半，之前只对齐了一半）
-                NSApp.hide(nil)
+                // （退出侧 gameExited 的 NSApp.unhide 依赖这一半，之前只对齐了一半）。
+                // 跳过卫月路径不在此隐藏——等用户点掉「未注入卫月」弹窗再收起
+                if !dalamudSkipped { NSApp.hide(nil) }
                 if let launchedPid {
                     runningGames += 1
                     // 记录启动时刻：正常关闭在 wine 下也常返回非零退出码（上游 xom 同款现象），
