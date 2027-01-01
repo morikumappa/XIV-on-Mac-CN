@@ -145,7 +145,11 @@ final class LauncherModel: ObservableObject {
     private var pendingAutoLogin = false
     private var autoLoginSuppressed = false
     /// 「未注入卫月」弹窗被用户点掉后要隐藏主界面（§sdoStartGame：弹窗先行、确认后收起）
-    private var hideWhenNoticeDismissed = false
+    private var hideWhenNoticeDismissedFor: UUID?
+    /// 当前真实呈现在屏上的弹窗 id（SwiftUI alert 对呈现期间换内容不可靠，用 id 核对「点掉的是哪条」）
+    private var presentedNoticeID: UUID?
+    /// 已有弹窗在屏时跳过卫月提示先排队，等屏上的被点掉再弹
+    private var pendingSkipNotice: AppNotice?
     private let bannerImages = MemoryPrefetchCache<NSImage> { url in
         try? await backgroundWork { Frontier.fetchImage(url: url) }
     }
@@ -179,11 +183,31 @@ final class LauncherModel: ObservableObject {
                     self.oneTimePassword = info
                 }
             }.store(in: &observers)
-        // 「未注入卫月」弹窗的确认动作绑隐藏：SwiftUI alert 关闭时 binding 归 nil，在此收起主界面
+        // 「未注入卫月」弹窗的确认动作绑隐藏：SwiftUI alert 关闭时 binding 归 nil，在此收起主界面。
+        // 三层防线（审查建议 5/6）：
+        // 1) id 核对——点掉的必须是绑定隐藏的那条，无关弹窗（如「更新完成」）的关闭不消费隐藏
+        // 2) 状态守卫——只有游戏确实在跑（playing 态 + 有进程监控）才隐藏；兜底失败或游戏已
+        //    提前退出时点掉弹窗，藏起的会是一个没有游戏的空启动器，此时只清标记不隐藏
+        // 3) 排队——屏上已有弹窗时新弹窗可能被 SwiftUI 吞掉，排队等屏上的点掉后再弹
         $notice
             .receive(on: DispatchQueue.main).sink { [weak self] value in
-                guard let self, value == nil, self.hideWhenNoticeDismissed else { return }
-                self.hideWhenNoticeDismissed = false
+                guard let self else { return }
+                if let notice = value {
+                    self.presentedNoticeID = notice.id
+                    return
+                }
+                let dismissed = self.presentedNoticeID
+                self.presentedNoticeID = nil
+                if let pending = self.pendingSkipNotice, pending.id != dismissed {
+                    self.pendingSkipNotice = nil
+                    self.hideWhenNoticeDismissedFor = pending.id
+                    self.notice = pending
+                    return
+                }
+                defer { self.hideWhenNoticeDismissedFor = nil }
+                guard dismissed == self.hideWhenNoticeDismissedFor,
+                    self.phase == .playing, self.runningGames > 0
+                else { return }
                 NSApp.hide(nil)
             }.store(in: &observers)
     }
@@ -1027,8 +1051,7 @@ final class LauncherModel: ObservableObject {
                 defer { progressTask.cancel() }
                 let result = try await backgroundWork { try SdoBridge.startGame(from: outcome) }
                 // 卫月被跳过（超时/更新失败回退直启）时给确定性提示：C# 置完 SkipReason 立刻改
-                // Phase，0.5s 轮询基本撞不上，不能只靠轮询文案。alert 模态，启动器隐藏后在
-                // 下次唤出时弹出（成功路径的 NSApp.hide 行为不动）
+                // Phase，0.5s 轮询基本撞不上，不能只靠轮询文案
                 let dalamudSkipped: Bool
                 let skipBody: String?
                 if let skip = (try? SdoBridge.launchProgress())?.SkipReason, !skip.isEmpty {
@@ -1049,11 +1072,16 @@ final class LauncherModel: ObservableObject {
                     skipBody = nil
                 }
                 // 跳过卫月先弹窗（游戏此时已在后台运行）：主界面不立即隐藏，用户点掉弹窗后由
-                // hideWhenNoticeDismissed 观察者收起（§init）。不能用 NSAlert.runModal 阻塞
-                // （用户不要模态），SwiftUI alert 直接赋值即可
+                // hideWhenNoticeDismissedFor 观察者收起（§init）。不能用 NSAlert.runModal 阻塞
+                // （用户不要模态），SwiftUI alert 直接赋值即可；屏上已有弹窗时排队不覆盖
                 if let skipBody {
-                    hideWhenNoticeDismissed = true
-                    notice = AppNotice("未注入卫月", skipBody)
+                    let skipNotice = AppNotice("未注入卫月", skipBody)
+                    if notice == nil {
+                        hideWhenNoticeDismissedFor = skipNotice.id
+                        notice = skipNotice
+                    } else {
+                        pendingSkipNotice = skipNotice
+                    }
                 }
                 // 启动成功只更新状态栏（用户反馈：成功弹窗多余）；异常路径才弹通知
                 // C# 侧等不到游戏窗口时返回 0：进程可能还在起。原先这里直接 return，状态栏写
