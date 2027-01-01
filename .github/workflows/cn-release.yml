@@ -54,6 +54,14 @@ jobs:
           xcodebuild -project "XIV on Mac.xcodeproj" -scheme "XIV on Mac" -configuration Release build MACOSX_DEPLOYMENT_TARGET=14.0 | tail -30
           test "${PIPESTATUS[0]}" -eq 0
 
+      - name: Apply stable designated requirement (ad-hoc)
+        run: |
+          # 只重签外层：DR 固定为 bundle identifier（xivonmac-cn-designated.req），
+          # 钥匙串「始终允许」跨 build 生效——ad-hoc 默认 DR 是每次构建都变的 CDHash；
+          # 嵌套签名保持原样，不能用 OTHER_CODE_SIGN_FLAGS（会把 requirements 灌给嵌套导致验签失败）
+          app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
+          codesign --force --sign - --requirements xivonmac-cn-designated.req "$app"
+
       - name: Verify product signature and bundle
         run: |
           app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
