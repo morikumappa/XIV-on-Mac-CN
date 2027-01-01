@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# 防两个 tag 连跑时 appcast 读旧→合并→覆盖回写互相丢条目
+concurrency:
+  group: cn-release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: macos-latest
@@ -73,6 +78,12 @@ jobs:
 
       - name: Package zip
         run: |
+          # tag 名白名单：tag 会进 zip 文件名与 appcast 的 url/title，git 允许 & " < ' 等
+          # 字符，裸拼会打出非法 XML 打挂全体客户端更新源（审查建议 4）
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            [[ "$GITHUB_REF_NAME" =~ ^CN-v[0-9A-Za-z._-]+$ ]] \
+              || { echo "::error::tag name outside whitelist: $GITHUB_REF_NAME"; exit 1; }
+          fi
           app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
           name="XIV-on-Mac-CN-${GITHUB_REF_NAME#CN-}-arm64.zip"
           [ "$GITHUB_REF_TYPE" != "tag" ] && name="XIV-on-Mac-CN-cn-${GITHUB_SHA::7}-arm64.zip"
@@ -106,13 +117,33 @@ jobs:
           # 不含 prerelease，beta 发版会 404，所以用专用固定资产）
           curl --fail --location --retry 3 -o sparkle.tar.xz \
             "https://github.com/sparkle-project/Sparkle/releases/download/2.6.4/Sparkle-2.6.4.tar.xz"
+          # 钉死 SHA-256：发行包可被上游替换（TLS 只保传输），而本步执行时私钥已在 env
+          # 里——哈希不符直接退出，不执行下载来的二进制（审查建议 3）
+          printf '50612a06038abc931f16011d7903b8326a362c1074dabccb718404ce8e585f0b  sparkle.tar.xz\n' | shasum -a 256 -c -
           tar -xf sparkle.tar.xz
-          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > ed-key.pem
+          # 公钥配对校验：私钥是 32 字节裸 seed，包一层 PKCS8 DER 让 openssl 导出公钥，
+          # 必须与包内 Info.plist 的 SUPublicEDKey 一致，否则签名步骤不报错、终端用户更新
+          # 时才发现验签失败（审查建议 7）
+          derivedPub=$(python3 -c '
+          import base64, subprocess, sys
+          seed = base64.b64decode(sys.argv[1].strip())
+          assert len(seed) == 32, "secret must be 32-byte base64 seed"
+          der = bytes.fromhex("302e020100300506032b657004220420") + seed
+          p = subprocess.run(["openssl","pkey","-inform","DER","-pubout","-outform","DER"],
+                             input=der, capture_output=True)
+          assert p.returncode == 0, p.stderr
+          print(base64.b64encode(p.stdout[-32:]).decode())
+          ' "$SPARKLE_ED_PRIVATE_KEY")
+          expectedPub=$(plutil -extract SUPublicEDKey raw XIV-on-Mac-Info.plist)
+          [ "$derivedPub" = "$expectedPub" ] \
+            || { echo "::error::SPARKLE_ED_PRIVATE_KEY does not pair with SUPublicEDKey"; exit 1; }
+          # 私钥走 stdin（--ed-key-file -），全程不落盘；secret 缺失时给明确报错
+          [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::secret SPARKLE_ED_PRIVATE_KEY missing"; exit 1; }
           # 发行包布局：bin/ 与 Sparkle.framework/ 同级（框架内不打包 CLI 工具）
-          sig=$(./bin/sign_update --ed-key-file ed-key.pem "$ZIP_NAME")
-          rm -f ed-key.pem sparkle.tar.xz
-          edSig=$(printf '%s' "$sig" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
-          sigLen=$(printf '%s' "$sig" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')
+          sig=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | ./bin/sign_update --ed-key-file - "$ZIP_NAME")
+          rm -f sparkle.tar.xz
+          edSig=$(printf '%s' "$sig" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' | head -n1)
+          sigLen=$(printf '%s' "$sig" | sed -n 's/.*length="\([0-9]*\)".*/\1/p' | head -n1)
           test -n "$edSig" && test -n "$sigLen"
 
           app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
@@ -144,13 +175,17 @@ jobs:
 
           python3 - "$GITHUB_REF_NAME" "$bundleVer" "$shortVer" "$dlUrl" "$edSig" "$sigLen" <<'PYEOF'
           import re, sys
+          from xml.sax.saxutils import escape, quoteattr
           tag, ver, short, url, edsig, length = sys.argv[1:7]
+          # tag/版本号进 XML 前一律转义：属性用 quoteattr、文本用 escape（审查建议 4）
+          title = escape(f"XIV on Mac CN {short} ({ver})")
+          urlAttr = quoteattr(url)
           item = f"""    <item>
-          <title>XIV on Mac CN {short} ({ver})</title>
-          <sparkle:version>{ver}</sparkle:version>
-          <sparkle:shortVersionString>{short}</sparkle:shortVersionString>
+          <title>{title}</title>
+          <sparkle:version>{escape(ver)}</sparkle:version>
+          <sparkle:shortVersionString>{escape(short)}</sparkle:shortVersionString>
           <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-          <enclosure url="{url}" length="{length}" type="application/octet-stream" sparkle:edSignature="{edsig}"/>
+          <enclosure url={urlAttr} length="{escape(length)}" type="application/octet-stream" sparkle:edSignature={quoteattr(edsig)}/>
           </item>
           """
           path = "appcast/appcast.xml"
