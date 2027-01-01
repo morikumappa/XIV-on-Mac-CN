@@ -124,37 +124,37 @@ jobs:
             gh release download appcast --pattern appcast.xml -D appcast --clobber
           else
             cat > appcast/appcast.xml <<'SKELETON'
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:df="http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-  <channel>
-    <title>XIV on Mac CN</title>
-    <link>https://github.com/morikumappa/XIV-on-Mac-CN</link>
-    <description>国服启动器更新</description>
-    <language>zh-cn</language>
-    <items></items>
-  </channel>
-</rss>
-SKELETON
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:df="http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <channel>
+              <title>XIV on Mac CN</title>
+              <link>https://github.com/morikumappa/XIV-on-Mac-CN</link>
+              <description>国服启动器更新</description>
+              <language>zh-cn</language>
+              <items></items>
+            </channel>
+          </rss>
+          SKELETON
           fi
 
           python3 - "$GITHUB_REF_NAME" "$bundleVer" "$shortVer" "$dlUrl" "$edSig" "$sigLen" <<'PYEOF'
-import re, sys
-tag, ver, short, url, edsig, length = sys.argv[1:7]
-item = f"""    <item>
-      <title>XIV on Mac CN {short} ({ver})</title>
-      <sparkle:version>{ver}</sparkle:version>
-      <sparkle:shortVersionString>{short}</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="{url}" length="{length}" type="application/octet-stream" sparkle:edSignature="{edsig}"/>
-    </item>
-"""
-path = "appcast/appcast.xml"
-text = open(path, encoding="utf-8").read()
-# 重跑同 tag 先移除旧条目，避免重复
-text = re.sub(rf'    <item>(?:(?!    <item>|</items>).)*?{re.escape(url)}(?:(?!    <item>|</items>).)*?</item>\n?', "", text, flags=re.S)
-text = text.replace("    <items>", "    <items>\n" + item, 1)
-open(path, "w", encoding="utf-8").write(text)
-PYEOF
+          import re, sys
+          tag, ver, short, url, edsig, length = sys.argv[1:7]
+          item = f"""    <item>
+          <title>XIV on Mac CN {short} ({ver})</title>
+          <sparkle:version>{ver}</sparkle:version>
+          <sparkle:shortVersionString>{short}</sparkle:shortVersionString>
+          <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+          <enclosure url="{url}" length="{length}" type="application/octet-stream" sparkle:edSignature="{edsig}"/>
+          </item>
+          """
+          path = "appcast/appcast.xml"
+          text = open(path, encoding="utf-8").read()
+          # 重跑同 tag 先移除旧条目，避免重复
+          text = re.sub(rf'    <item>(?:(?!    <item>|</items>).)*?{re.escape(url)}(?:(?!    <item>|</items>).)*?</item>\n?', "", text, flags=re.S)
+          text = text.replace("    <items>", "    <items>\n" + item, 1)
+          open(path, "w", encoding="utf-8").write(text)
+          PYEOF
 
           gh release upload appcast appcast/appcast.xml --clobber
           gh release upload "$GITHUB_REF_NAME" appcast/appcast.xml --clobber
