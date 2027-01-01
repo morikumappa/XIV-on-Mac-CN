@@ -3,9 +3,15 @@
 <plist version="1.0">
 <dict>
 	<!-- 国际服更新通道已切断（2026-12-13）：上游 appcast 与公钥一律不随包分发。
-	     国服更新方式定下来之前不启用 Sparkle；接入时在这里补回国服自己的源与公钥。 -->
+	     2027-01-01 接入国服自动更新：Sparkle 走 GitHub Releases 自建 appcast，
+	     公钥为本仓 Sparkle EdDSA 密钥对的公钥（私钥在 CI Secret，本地钥匙串）。
+	     SUFeedURL 指向专用 appcast Release 的固定资产，每次发版由 CI 重新生成覆盖。 -->
 	<key>SUEnableAutomaticChecks</key>
-	<false/>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/morikumappa/XIV-on-Mac-CN/releases/download/appcast/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>Ls/LoPHHUsN1+kBa0b9PgjWWoFNSX3ajB3xzRKod5jU=</string>
 	<!-- CN：显式声明随包本地化。Resources 里虽有 zh-Hans.lproj，但不声明的话
 	     LaunchServices 可能扫描不到，系统级弹窗（如「Move to Applications
 	     folder」）会退回英文而不是中文（2026-12-20 用户实测）。zh-Hans 放首位。 -->

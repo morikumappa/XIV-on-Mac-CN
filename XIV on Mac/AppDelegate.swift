@@ -111,14 +111,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate,
             Settings.skipAutoLoginAfterUpdate = false
             launcher.suppressAutoLoginForSession()
         }
-        // 国际服更新通道已切断（2026-12-13）：Info.plist 不再带上游 SUFeedURL/SUPublicEDKey，
-        // 这里也不启动 updater——留着 SPUStandardUpdaterController 与委托方法只是保留接入点，
-        // 国服更新方式（是否复用 Sparkle、走什么源）定下来后在这里接。
-        // 启动它的话会按上游 appcast 检查并安装国际服版本，把国服版覆盖掉。
-        //
-        // launcherUpdatePending 初始为 true，只由 updater 的回调置回 false 并放行自动登录；
-        // 现在没有回调，必须在这里显式放行，否则保存了登录状态也不会自动登录。
+        // 国服更新通道（2027-01-01）：复用 Sparkle，走本仓 GitHub Releases 自建 appcast
+        //（SUFeedURL/SUPublicEDKey 见 Info.plist），只分发本仓构建的国服包，与国际服源彻底无关。
+        // updater 回调置 launcherUpdatePending=false 放行自动登录；这里先显式放行一次，
+        // 避免 updater 首轮网络检查拖住已保存登录状态的自动登录
         launcher.launcherUpdateCheckFinished()
+        updater.startUpdater()
         // Start independently of SwiftUI window creation.
         Task { await launcher.start(migrated: migrated) }
     }
@@ -192,11 +190,8 @@ struct LauncherCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About XIV on Mac") { openWindow(id: "about") }
             Button("Check for Updates…") {
-                // 国服更新通道待接入：国际服 appcast 已停用，更新方式定下来之前只给明确提示，
-                // 不去碰上游源（启动 updater 会把国服版覆盖成国际服版）
-                model.notice = AppNotice(
-                    "更新通道待接入",
-                    "国服专用的更新方式还在规划中，当前版本请通过内测渠道获取新包。")
+                // 国服通道（2027-01-01）：走本仓 GitHub Releases 自建 appcast（Info.plist SUFeedURL）
+                updater.checkForUpdates(nil)
             }
         }
         CommandGroup(after: .newItem) {

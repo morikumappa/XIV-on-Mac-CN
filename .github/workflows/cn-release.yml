@@ -87,11 +87,12 @@ jobs:
           path: ${{ env.ZIP_NAME }}
           if-no-files-found: error
 
-      - name: Attach to tag release
+      - name: Attach to tag release and refresh appcast
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" --clobber
@@ -99,3 +100,61 @@ jobs:
             gh release create "$GITHUB_REF_NAME" "$ZIP_NAME" "$ZIP_NAME.sha256" \
               --prerelease --generate-notes --title "XIV on Mac CN ${GITHUB_REF_NAME#CN-}"
           fi
+
+          # ---- Sparkle appcast：签 EdDSA → 生成条目 → 合并进固定 appcast Release ----
+          # SUFeedURL 指向 releases/download/appcast/appcast.xml（GitHub 的 releases/latest
+          # 不含 prerelease，beta 发版会 404，所以用专用固定资产）
+          curl --fail --location --retry 3 -o sparkle.tar.xz \
+            "https://github.com/sparkle-project/Sparkle/releases/download/2.6.4/Sparkle-2.6.4.tar.xz"
+          tar -xf sparkle.tar.xz
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > ed-key.pem
+          sig=$(Sparkle.framework/Versions/B/bin/sign_update --ed-key-file ed-key.pem "$ZIP_NAME")
+          rm -f ed-key.pem sparkle.tar.xz
+          edSig=$(printf '%s' "$sig" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
+          sigLen=$(printf '%s' "$sig" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')
+          test -n "$edSig" && test -n "$sigLen"
+
+          app=$(ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release/*.app | head -1)
+          bundleVer=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
+          shortVer=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          dlUrl="https://github.com/${GH_REPO}/releases/download/${GITHUB_REF_NAME}/${ZIP_NAME}"
+
+          mkdir -p appcast
+          if gh release view appcast --json assets -q '.assets[].name' 2>/dev/null | grep -qx appcast.xml; then
+            gh release download appcast --pattern appcast.xml -D appcast --clobber
+          else
+            cat > appcast/appcast.xml <<'SKELETON'
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:df="http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <channel>
+    <title>XIV on Mac CN</title>
+    <link>https://github.com/morikumappa/XIV-on-Mac-CN</link>
+    <description>国服启动器更新</description>
+    <language>zh-cn</language>
+    <items></items>
+  </channel>
+</rss>
+SKELETON
+          fi
+
+          python3 - "$GITHUB_REF_NAME" "$bundleVer" "$shortVer" "$dlUrl" "$edSig" "$sigLen" <<'PYEOF'
+import re, sys
+tag, ver, short, url, edsig, length = sys.argv[1:7]
+item = f"""    <item>
+      <title>XIV on Mac CN {short} ({ver})</title>
+      <sparkle:version>{ver}</sparkle:version>
+      <sparkle:shortVersionString>{short}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="{url}" length="{length}" type="application/octet-stream" sparkle:edSignature="{edsig}"/>
+    </item>
+"""
+path = "appcast/appcast.xml"
+text = open(path, encoding="utf-8").read()
+# 重跑同 tag 先移除旧条目，避免重复
+text = re.sub(rf'    <item>(?:(?!    <item>|</items>).)*?{re.escape(url)}(?:(?!    <item>|</items>).)*?</item>\n?', "", text, flags=re.S)
+text = text.replace("    <items>", "    <items>\n" + item, 1)
+open(path, "w", encoding="utf-8").write(text)
+PYEOF
+
+          gh release upload appcast appcast/appcast.xml --clobber
+          gh release upload "$GITHUB_REF_NAME" appcast/appcast.xml --clobber
