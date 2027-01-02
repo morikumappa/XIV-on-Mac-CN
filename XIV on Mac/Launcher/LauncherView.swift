@@ -401,7 +401,7 @@ struct LauncherView: View {
                     }
                     .padding(.vertical, 12)
                     Button {
-                        model.sdoStartGame()
+                        model.sdoStartGame(preferredSession: nil)
                     } label: {
                         HStack {
                             Spacer()

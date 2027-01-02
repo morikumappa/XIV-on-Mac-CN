@@ -599,8 +599,6 @@ final class LauncherModel: ObservableObject {
         sdoSessionUsername = account
         sdoAccount = account
         sdoSwitchingAccount = false
-        // 游戏运行中重新登录（面板仍可达）不能把 .playing 打回 .ready：
-        // 否则启动按钮恢复可用，会二次拉起游戏实例
         // 游戏运行中重新登录（面板仍可达）不能把 .playing 打回 .ready（二次拉起实例）；
         // 修复进行中也不能覆盖 .repairing（启动入口的 guard 会拒绝启动，相位归修复链）
         phase = sdoRepairing ? .repairing : (runningGames > 0 ? .playing : .ready)
@@ -609,8 +607,9 @@ final class LauncherModel: ObservableObject {
             sdoAccounts = SdoCredentials.knownAccounts()
             sdoSessionAccounts = SdoCredentials.sessionAccounts()
         }
-        // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）
-        sdoStartGame()
+        // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）。
+        // 必须传本次会话：否则「保存失败但读成功」时钥匙串旧账号会压过刚登录的账号
+        sdoStartGame(preferredSession: session)
     }
 
     /// CN：删除登录状态（sdo-session 内该账号的会话，用户名记忆保留）；删的是当前登录账号时，
@@ -1013,7 +1012,8 @@ final class LauncherModel: ObservableObject {
     /// 只读 Keychain 里唯一的 sdo-session 条目（全部账号会话合并在一条里），更新后授权弹窗恒定一次
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
-    func sdoStartGame(preferredSession: SdoLoginSession? = nil) {
+    /// - Parameter preferredSession: 登录链刚拿到的会话（最高优先级）；按钮路径传 nil
+    func sdoStartGame(preferredSession: SdoLoginSession?) {
         // 修复进行中不让启动：启动链与修复并发写同一 game/ 目录会互相踩
         guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing,
             runningGames == 0, phase != .playing
