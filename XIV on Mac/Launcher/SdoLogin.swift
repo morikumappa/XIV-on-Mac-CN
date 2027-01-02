@@ -524,17 +524,6 @@ enum SdoCredentials {
         onQueue { loadStateUnlocked()?.current }
     }
 
-    /// P8-B「切换账号」：只清当前，按用户名分键的会话保留（多账号扩展）。
-    /// 返回是否成功落盘；失败时调用方应保留内存会话兜底。
-    @discardableResult
-    static func deleteCurrentSession() -> Bool {
-        onQueue {
-            guard var state = loadStateUnlocked() else { return false }
-            state.current = nil
-            return saveStateUnlocked(state)
-        }
-    }
-
     /// 删除登录状态；删的是当前登录账号时同时清 current。
     /// 用户名记忆（记名）保留。
     /// 返回 (wasCurrent: 是否删的是当前账号, saved: 是否成功落盘)。

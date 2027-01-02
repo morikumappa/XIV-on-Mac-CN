@@ -118,7 +118,8 @@ final class LauncherModel: ObservableObject {
     @Published var sdoRepairAsInstall = false
     @Published var sdoV3Checking = false
     @Published var sdoV3Updating = false
-    // P8-B：「保存登录状态」勾选；关闭时会话只留内存（本次可启动，重启后回未登录态）
+    // P8-B：「保存登录状态」勾选；关闭时本次登录会话只留内存（本次可启动；
+    // 不动已保存账号的 current，重启后仍自动登录上次保存的账号）
     @Published var sdoKeepLogin = true
     @Published var sdoActiveSession: SdoLoginSession?
     // P8-B：登录面板国服化——会话状态与账密表单
@@ -234,6 +235,23 @@ final class LauncherModel: ObservableObject {
         sdoAccounts = (try? await backgroundWork { SdoCredentials.knownAccounts() }) ?? []
         sdoSessionAccounts =
             (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
+        // 启动自愈：正常路径不存在「current 为空但还有已保存会话」（关闭「保存登录状态」登录
+        // 不再清 current 之后，只有删除当前账号时自动切换失败、孤儿会话或旧版本遗留数据会出现）。
+        // 检测到时自动激活上次账号（记住的用户名优先，没有则取第一个已保存会话），无需重新登录
+        if sdoSessionUsername == nil, !sdoSessionAccounts.isEmpty {
+            let target =
+                sdoSessionAccounts.contains(sdoAccount) ? sdoAccount : sdoSessionAccounts[0]
+            let activated = try? await backgroundWork {
+                SdoCredentials.activateSession(username: target)
+            }
+            if let session = activated {
+                sdoSessionUsername = session.username
+                sdoAccount = session.username
+                sdoActiveSession = session
+                CNLog.sdo.notice(
+                    "启动自愈：current 为空但还有已保存会话，自动激活 \(session.username, privacy: .public)")
+            }
+        }
         // 复查第4轮 L6：删除生产启动链上的 purgeDemoSessions 演示清理与重复读取——
         // -demoMultiAccount 是开发期演示入口，正式包不存在注入源，无需每次启动扫描清理
         configureOTP()
@@ -552,7 +570,8 @@ final class LauncherModel: ObservableObject {
     }
 
     /// 三条登录路径（账密/扫码/一键登录）统一成功处理：账号名进 UserDefaults、会话进 Keychain、关 sheet、notice
-    /// 「保存登录状态」关闭时只留内存会话（本次可启动游戏，重启后回未登录态）
+    /// 「保存登录状态」关闭时只留内存会话（本次可启动游戏；不动钥匙串里已保存账号的登录状态，
+    /// 重启后仍自动登录上次保存的账号）
     func sdoSessionSuccess(_ outcome: SdoLoginOutcome) {
         // 后端非成功态（NoService/NoTerms/NoLogin/NeedsPatch*）时 OAuthLogin 为 null，
         // 所有字段是空串但 JSON 形状合法，不校验就会把空会话当登录成功写进钥匙串
@@ -581,17 +600,9 @@ final class LauncherModel: ObservableObject {
                     "会话保存失败",
                     "登录状态未能写入钥匙串（可能被锁或授权被拒），本次仍可启动游戏，重启后需重新登录")
             }
-        } else {
-            // 钥匙串里可能还留着上次保存的会话；不清掉的话重启后会回到旧账号
-            //（本次启动走内存会话优先，不受影响）
-            if !SdoCredentials.deleteCurrentSession() {
-                // 用户明确关了「保存登录状态」，清不掉等于没兑现，必须让他知道
-                notice = AppNotice(
-                    "旧登录状态清除失败",
-                    "已保存的旧会话未能从钥匙串清除（可能被锁或授权被拒），重启后仍会保持上次登录")
-                CNLog.sdo.error("deleteCurrentSession 失败：旧会话未清掉，重启后会回到旧账号")
-            }
         }
+        // 关闭「保存登录状态」时不碰钥匙串：本次登录只留上面的内存会话（本次可启动游戏），
+        // 已保存账号的 current 保持不动，重启后仍自动登录上次保存的账号
         status = "国服登录成功"
         CNLog.sdo.notice(
             "login 成功：State=\(outcome.State, privacy: .public) sndaId=\(outcome.SndaId, privacy: .public) keepLogin=\(self.sdoKeepLogin)")
