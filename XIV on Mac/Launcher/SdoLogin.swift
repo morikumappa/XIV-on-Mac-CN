@@ -420,7 +420,7 @@ enum SdoBridge {
     }
 }
 
-// MARK: - 凭据与会话存储（§6.3：cas.sdo.com）
+// MARK: - 凭据与会话存储（§6.3：自家 Keychain service，不碰 cas.sdo.com）
 
 enum SdoCredentials {
     /// 单一 Keychain 条目 state（version=1）里放全部国服会话：current + 按账号分键的 sessions。
