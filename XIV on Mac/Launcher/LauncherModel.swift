@@ -972,7 +972,7 @@ final class LauncherModel: ObservableObject {
     }
 
     /// P4 启动游戏：用 Keychain 里的国服会话（sndaId/tgt/guid）走 TGT 实时换 ticket → wine 启动链
-    /// 只读 session-current 一条 Keychain 条目，避免多条目多次授权弹窗
+    /// 只读 Keychain 里唯一的 state 条目（全部账号会话合并在一条里），更新后授权弹窗恒定一次
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
     func sdoStartGame() {

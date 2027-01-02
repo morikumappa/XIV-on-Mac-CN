@@ -423,83 +423,123 @@ enum SdoBridge {
 // MARK: - 凭据与会话存储（§6.3：cas.sdo.com）
 
 enum SdoCredentials {
+    /// 单一 Keychain 条目 state（version=1）里放全部国服会话：current + 按账号分键的 sessions。
+    /// 动机：ad-hoc 签名下每次更新 partition_id 都变，Keychain 里每条条目都要独立过一次
+    /// 授权检查；旧版 account / session-current / session-<账号> 分散存，多账号会放大成
+    /// N+2 次密码弹窗。合并成一条后，无论多少账号，更新后首次启动只需授权一次。
+    /// 账号名记忆（非机密）移到 UserDefaults，旧版遗留条目由一次性迁移清理。
+    private struct StoredState: Codable {
+        var version = 1
+        var current: SdoLoginSession?
+        var sessions: [String: SdoLoginSession] = [:]
+    }
+
     /// Keychain service 用 cas.sdo.com（§4.3/§6.3），与国际服 square-enix 的存储隔离
     private static let keychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
+    private static let stateKey = "state"
+    private static let rememberedAccountKey = "sdoRememberedAccount"
+
+    /// 串行队列：读-改-写（load → mutate → save）在同一事务内完成，避免并发覆盖
+    private static let queueKey = DispatchSpecificKey<Void>()
+    private static let queue: DispatchQueue = {
+        let q = DispatchQueue(label: "com.xivmac.cn.sdo-credentials")
+        q.setSpecific(key: queueKey, value: ())
+        return q
+    }()
+
+    private static func onQueue<T>(_ body: () throws -> T) rethrows -> T {
+        if DispatchQueue.getSpecific(key: queueKey) != nil { return try body() }
+        return try queue.sync(execute: body)
+    }
+
+    // MARK: - 账号名记忆（UserDefaults，非机密）
 
     /// 上次登录用的账号名（只记名，不记密码）。
-    /// 复查第4轮 L5：removeWithLog 删除失败兜底写空串，这里把空串归一为 nil
-    ///（空值等价不存在，避免调用方把 "" 当有效账号名）
+    /// 空串等价不存在（旧版「删不掉就写空串」兜底留下的空值归一为 nil）
     static func rememberedAccount() -> String? {
-        guard let value = keychain["account"], !value.isEmpty else { return nil }
-        return value
+        onQueue {
+            migrateLegacyAccountUnlocked()
+            guard let value = UserDefaults.standard.string(forKey: rememberedAccountKey),
+                !value.isEmpty
+            else { return nil }
+            return value
+        }
     }
 
     static func save(account: String) {
-        keychain["account"] = account
+        onQueue {
+            UserDefaults.standard.set(account, forKey: rememberedAccountKey)
+            // 旧版 Keychain 的 account 条目不再需要，顺手清掉（删除不触发授权弹窗）
+            try? keychain.remove("account")
+        }
     }
+
+    /// 旧版把账号名存在 Keychain 的 account 条目；首次访问时搬到 UserDefaults 并清旧条目。
+    /// 用 object(forKey:) 区分「没迁移过（nil）」与「迁移过但没记忆账号（空串）」。
+    private static func migrateLegacyAccountUnlocked() {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: rememberedAccountKey) == nil else { return }
+        let legacy = keychain["account"] ?? ""
+        defaults.set(legacy, forKey: rememberedAccountKey)
+        try? keychain.remove("account")
+        if !legacy.isEmpty {
+            sdoLog.notice("旧版 Keychain account 条目已迁移到 UserDefaults")
+        }
+    }
+
+    // MARK: - 会话（单条 state）
 
     static func saveSession(_ session: SdoLoginSession) {
-        guard let data = try? JSONEncoder().encode(session) else { return }
-        let json = String(data: data, encoding: .utf8)
-        // session-current 固定键：启动游戏只读这一条，Keychain 授权弹窗只弹一次
-        //（按用户名分键的条目保留用于多账号扩展，读取成本高）
-        keychain["session-current"] = json
-        keychain["session-\(session.username)"] = json
+        onQueue {
+            var state = loadStateUnlocked()
+            state.current = session
+            state.sessions[session.username] = session
+            saveStateUnlocked(state)
+        }
     }
 
-    /// 启动游戏用的当前会话（单条 Keychain 条目，含 username/sndaId/tgt/guid）
+    /// 启动游戏用的当前会话（单条 state 条目里的 current，含 username/sndaId/tgt/guid）
     static func currentSession() -> SdoLoginSession? {
-        guard let json = keychain["session-current"],
-            let data = json.data(using: .utf8),
-            let session = try? JSONDecoder().decode(SdoLoginSession.self, from: data)
-        else { return nil }
-        return session
+        onQueue { loadStateUnlocked().current }
     }
 
     static func session(username: String) -> SdoLoginSession? {
-        guard let json = keychain["session-\(username)"],
-            let data = json.data(using: .utf8),
-            let session = try? JSONDecoder().decode(SdoLoginSession.self, from: data)
-        else { return nil }
-        return session
+        onQueue { loadStateUnlocked().sessions[username] }
     }
 
-    /// P8-B「切换账号」：删除当前会话（按用户名分键的历史条目保留，用于多账号扩展）
+    /// P8-B「切换账号」：只清当前，按用户名分键的会话保留（多账号扩展）
     static func deleteCurrentSession() {
-        removeWithLog("session-current")
-    }
-
-    /// 删除指定账号的会话分键条目
-    static func deleteSession(username: String) {
-        removeWithLog("session-\(username)")
-    }
-
-    /// 钥匙串删除（带诊断日志）：subscript 设 nil 会静默吞错，这里显式记录成败。
-    /// Debug 本地签名构建下 SecItemDelete 会报 errSecInvalidOwnerEdit（条目 owner 是旧的
-    /// 二进制，每次重编译都换），删除失败退而改写为空值——读取方解码空值等同不存在；
-    /// 改写权限是有的（登录覆盖保存一直成功），正式签名构建会走正常删除路径。
-    private static func removeWithLog(_ key: String) {
-        do {
-            try keychain.remove(key)
-            sdoLog.notice("keychain remove ok：\(key, privacy: .public)")
-        } catch {
-            sdoLog.error(
-                "keychain remove 失败 \(key, privacy: .public)：\(String(describing: error), privacy: .public)，改写为空值兜底")
-            keychain[key] = ""
+        onQueue {
+            var state = loadStateUnlocked()
+            state.current = nil
+            saveStateUnlocked(state)
         }
     }
 
-    /// 删除登录状态（会话分键）；删的是当前登录账号时同时清 session-current，
-    /// 用户名记忆（记名/密码）保留。返回是否删了当前账号。
+    /// 删除指定账号的会话
+    static func deleteSession(username: String) {
+        onQueue {
+            var state = loadStateUnlocked()
+            state.sessions.removeValue(forKey: username)
+            saveStateUnlocked(state)
+        }
+    }
+
+    /// 删除登录状态；删的是当前登录账号时同时清 current。
+    /// 用户名记忆（记名）保留。返回是否删了当前账号。
     @discardableResult
     static func removeSession(username: String) -> Bool {
-        let wasCurrent = currentSession()?.username == username
-        if wasCurrent { deleteCurrentSession() }
-        deleteSession(username: username)
-        if wasCurrent {
-            sdoLog.notice("removeSession：\(username, privacy: .public) 为当前登录账号，session-current 已清")
+        onQueue {
+            var state = loadStateUnlocked()
+            let wasCurrent = state.current?.username == username
+            if wasCurrent { state.current = nil }
+            state.sessions.removeValue(forKey: username)
+            saveStateUnlocked(state)
+            if wasCurrent {
+                sdoLog.notice("removeSession：\(username, privacy: .public) 为当前登录账号，current 已清")
+            }
+            return wasCurrent
         }
-        return wasCurrent
     }
 
     /// 删除用户名记忆，不动登录会话——未登录态下拉的管理入口。
@@ -508,11 +548,13 @@ enum SdoCredentials {
         var list = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
         list.removeAll { $0 == username }
         UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
-        removeWithLog("password-\(username)")
-        // 自动填充名指向被删记忆时，回落到剩余记忆。
-        // 复查第4轮 L5：走 rememberedAccount()（空串归一 nil），兜底写空的陈旧条目也能清掉
-        if rememberedAccount() == username {
-            removeWithLog("account")
+        try? keychain.remove("password-\(username)")
+        // 自动填充名指向被删记忆时清掉记忆
+        onQueue {
+            migrateLegacyAccountUnlocked()
+            if UserDefaults.standard.string(forKey: rememberedAccountKey) == username {
+                UserDefaults.standard.set("", forKey: rememberedAccountKey)
+            }
         }
     }
 
@@ -524,9 +566,12 @@ enum SdoCredentials {
         UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
     }
 
-    /// 已登录面板 person.2：仍持有本地会话的账号列表
+    /// 已登录面板 person.2：仍持有本地会话的账号列表（一次读 state，不按账号逐个读 Keychain）
     static func sessionAccounts() -> [String] {
-        knownAccounts().filter { session(username: $0) != nil }
+        onQueue {
+            let state = loadStateUnlocked()
+            return knownAccounts().filter { state.sessions[$0] != nil }
+        }
     }
 
     static func recordAccount(_ account: String) {
@@ -537,10 +582,93 @@ enum SdoCredentials {
         }
     }
 
-    /// 切换激活账号：把该账号的会话写回 session-current
+    /// 切换激活账号：把该账号的会话写回 current
     static func activateSession(username: String) -> SdoLoginSession? {
-        guard let session = session(username: username) else { return nil }
-        saveSession(session)
-        return session
+        onQueue {
+            var state = loadStateUnlocked()
+            guard let session = state.sessions[username] else { return nil }
+            state.current = session
+            saveStateUnlocked(state)
+            return session
+        }
+    }
+
+    // MARK: - state 读写与旧版迁移
+
+    private static func loadStateUnlocked() -> StoredState {
+        if let json = keychain[stateKey] {
+            if json.isEmpty { return StoredState() }
+            if let data = json.data(using: .utf8),
+                let state = try? JSONDecoder().decode(StoredState.self, from: data)
+            {
+                return state
+            }
+            sdoLog.error("sdo state 解码失败，按空状态处理")
+            return StoredState()
+        }
+        return migrateLegacyStateUnlocked()
+    }
+
+    private static func saveStateUnlocked(_ state: StoredState) {
+        if state.current == nil && state.sessions.isEmpty {
+            removeStateUnlocked()
+            return
+        }
+        guard let data = try? JSONEncoder().encode(state),
+            let json = String(data: data, encoding: .utf8)
+        else { return }
+        do {
+            try keychain.set(json, key: stateKey)
+        } catch {
+            sdoLog.error("sdo state 写入失败：\(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// 钥匙串删除（带诊断日志）：Debug 本地签名构建下 SecItemDelete 会报
+    /// errSecInvalidOwnerEdit（条目 owner 是旧的二进制，每次重编译都换），
+    /// 删除失败退而改写为空值——读取方解码空值等同不存在；
+    /// 改写权限是有的（登录覆盖保存一直成功），正式签名构建会走正常删除路径。
+    private static func removeStateUnlocked() {
+        do {
+            try keychain.remove(stateKey)
+            sdoLog.notice("keychain remove ok：state")
+        } catch {
+            sdoLog.error(
+                "keychain remove 失败 state：\(String(describing: error), privacy: .public)，改写为空值兜底")
+            try? keychain.set("", key: stateKey)
+        }
+    }
+
+    /// beta8 及以前：account / session-current / session-<账号> 分散存。
+    /// 旧版条目不存在时直接返回空状态；存在时汇总进 state、再清旧条目（只做一次）。
+    /// 先写新条目后清旧条目：中途失败最多残留旧条目，不会丢会话。
+    private static func migrateLegacyStateUnlocked() -> StoredState {
+        var state = StoredState()
+        var hadLegacyItem = false
+        if let json = keychain["session-current"] {
+            hadLegacyItem = true
+            state.current = decodeSessionUnlocked(json)
+        }
+        let names = knownAccounts()
+        for name in names {
+            guard let json = keychain["session-\(name)"] else { continue }
+            hadLegacyItem = true
+            state.sessions[name] = decodeSessionUnlocked(json)
+        }
+        guard hadLegacyItem else { return state }
+        if state.current != nil || !state.sessions.isEmpty {
+            saveStateUnlocked(state)
+            sdoLog.notice("旧版多条目 Keychain 已合并为单条 state")
+        }
+        try? keychain.remove("session-current")
+        for name in names {
+            try? keychain.remove("session-\(name)")
+        }
+        return state
+    }
+
+    private static func decodeSessionUnlocked(_ json: String) -> SdoLoginSession? {
+        guard !json.isEmpty, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(SdoLoginSession.self, from: data)
     }
 }
