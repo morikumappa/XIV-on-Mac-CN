@@ -582,8 +582,8 @@ final class LauncherModel: ObservableObject {
                     "登录状态未能写入钥匙串（可能被锁或授权被拒），本次仍可启动游戏，重启后需重新登录")
             }
         } else {
-            // 钥匙串里可能还留着上次保存的会话；不清掉的话 sdoStartGame 优先读钥匙串，
-            // 会拿旧账号的会话去启动
+            // 钥匙串里可能还留着上次保存的会话；不清掉的话重启后会回到旧账号
+            //（本次启动走内存会话优先，不受影响）
             if !SdoCredentials.deleteCurrentSession() {
                 // 用户明确关了「保存登录状态」，清不掉等于没兑现，必须让他知道
                 notice = AppNotice(
@@ -601,7 +601,9 @@ final class LauncherModel: ObservableObject {
         sdoSwitchingAccount = false
         // 游戏运行中重新登录（面板仍可达）不能把 .playing 打回 .ready：
         // 否则启动按钮恢复可用，会二次拉起游戏实例
-        phase = runningGames > 0 ? .playing : .ready
+        // 游戏运行中重新登录（面板仍可达）不能把 .playing 打回 .ready（二次拉起实例）；
+        // 修复进行中也不能覆盖 .repairing（启动入口的 guard 会拒绝启动，相位归修复链）
+        phase = sdoRepairing ? .repairing : (runningGames > 0 ? .playing : .ready)
         if sdoKeepLogin {
             SdoCredentials.recordAccount(account)
             sdoAccounts = SdoCredentials.knownAccounts()
@@ -747,8 +749,9 @@ final class LauncherModel: ObservableObject {
     /// 下载期间用户可浏览新闻/横幅——对齐上游「sheet 收集、进度在主面板」的交互），
     /// 状态/通知文案换成安装语境，通道本身与修复完全一致（幂等可续跑）。
     func sdoRepairGame(asInstall: Bool = false) {
-        // sdoCheckingIntegrity 已删（复查第4轮 L7）：全仓无写入点恒 false 的死状态
-        guard !sdoRepairing else { return }
+        // sdoCheckingIntegrity 已删（复查第4轮 L7）：全仓无写入点恒 false 的死状态。
+        // 游戏运行中/有运行中的实例时拒绝：修复会重下并替换正在被游戏读取的 game/ 文件
+        guard !sdoRepairing, runningGames == 0, phase != .playing else { return }
         sdoRepairing = true
         sdoRepairAsInstall = asInstall
         phase = .repairing
@@ -1010,21 +1013,28 @@ final class LauncherModel: ObservableObject {
     /// 只读 Keychain 里唯一的 sdo-session 条目（全部账号会话合并在一条里），更新后授权弹窗恒定一次
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
-    func sdoStartGame() {
-        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating,
+    func sdoStartGame(preferredSession: SdoLoginSession? = nil) {
+        // 修复进行中不让启动：启动链与修复并发写同一 game/ 目录会互相踩
+        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing,
             runningGames == 0, phase != .playing
         else { return }
-        // 钥匙串会话优先级按「保存登录状态」区分：开启时钥匙串 current 优先（持久会话
-        // 是最新意图）；关闭时内存会话优先（钥匙串 current 可能是清除失败的旧账号）
-        let stored = SdoCredentials.currentSession()
-        guard
-            let session =
-                sdoKeepLogin ? (stored ?? sdoActiveSession) : (sdoActiveSession ?? stored)
-        else {
+        // 会话优先级：登录链刚拿到的（preferredSession）> 其余按「保存登录状态」分——
+        // 开：钥匙串 current > 内存兜底；关：内存会话（本次登录，即用户意图）>
+        // 钥匙串 current（清除失败时可能还是旧账号）。只在确实需要时才读一次钥匙串
+        let session: SdoLoginSession?
+        if let preferredSession {
+            session = preferredSession
+        } else if sdoKeepLogin {
+            session = SdoCredentials.currentSession() ?? sdoActiveSession
+        } else {
+            session = sdoActiveSession ?? SdoCredentials.currentSession()
+        }
+        guard let session else {
             CNLog.sdo.error("startGame 跳过：无已保存会话")
             notice = AppNotice(
                 "无法启动游戏",
                 "尚未登录国服或会话缺失（钥匙串被锁或授权被拒时也会这样），请先完成登录")
+            status = "尚未登录国服"
             return
         }
         let outcome = SdoLoginOutcome(
@@ -1045,6 +1055,7 @@ final class LauncherModel: ObservableObject {
                 return
             }
             CNLog.sdo.notice("startGame → 未安装游戏，弹出全新安装导引")
+            status = "待完成国服客户端安装"
             sheet = .sdoInstall
             return
         }
