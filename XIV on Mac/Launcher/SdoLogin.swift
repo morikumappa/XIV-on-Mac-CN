@@ -625,19 +625,20 @@ enum SdoCredentials {
             return StoredState()
         }
         // 先做只读版本探测再全量解码：未来版本若是不兼容的字段形状，完整解码会抛错，
-        // 不能让它落进「解码失败按空状态处理」把 v2 数据覆盖掉
-        struct VersionProbe: Decodable { let version: Int? }
+        // 不能让它落进「解码失败按空状态处理」把 v2 数据覆盖掉。
+        // version 用非可选：缺键/类型不对都会让 probe 失败，落到下面的未知版本保护
+        struct VersionProbe: Decodable { let version: Int }
         let probe = try? JSONDecoder().decode(VersionProbe.self, from: data)
-        if let probe, let v = probe.version, v > 1 {
-            sdoLog.error("sdo-session 版本 \(v) 高于本版支持（1），不读也不写（仅保护不覆盖）")
+        if let probe, probe.version > 1 {
+            sdoLog.error("sdo-session 版本 \(probe.version) 高于本版支持（1），不读也不写（仅保护不覆盖）")
             return nil
         }
         if probe == nil,
             (try? JSONDecoder().decode(AnyObjectProbe.self, from: data)) != nil
         {
-            // version 字段形状认不出来（未来版本改类型/结构）：只要还是 JSON object
+            // version 字段缺失或形状认不出来（未来版本改类型/结构）：只要还是 JSON object
             // 就按未知版本保护；整个解不出 object 才算真损坏，按空状态处理
-            sdoLog.error("sdo-session 版本字段无法识别，不读也不写（仅保护不覆盖）")
+            sdoLog.error("sdo-session 版本无法识别，不读也不写（仅保护不覆盖）")
             return nil
         }
         guard let state = try? JSONDecoder().decode(StoredState.self, from: data) else {

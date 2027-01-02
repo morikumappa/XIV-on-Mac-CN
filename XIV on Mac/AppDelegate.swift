@@ -214,6 +214,7 @@ struct LauncherCommands: Commands {
                 // 对空目录等于触发 270GB 全量下载，应走安装导引而不是修复。
                 // 启动链占用时也置灰：修复与启动并发写同一 game/ 目录会互相踩
                 model.sdoRepairing || model.sdoGameRunning || model.isBusy
+                    || model.phase == .playing || model.runningGames > 0
                     || !LauncherModel.cnGameInstalled(at: Settings.gamePath))
             Divider()
             Button("Run Benchmark") { openWindow(id: "benchmark") }

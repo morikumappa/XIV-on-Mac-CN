@@ -657,7 +657,9 @@ final class LauncherModel: ObservableObject {
                         sdoActiveSession = session
                         status = "已删除 \(username) 的登录状态，已切换到 \(session.username)"
                     } else {
-                        // 激活失败（读/写失败）不该清内存态：保留现状，提示重试
+                        // 激活失败（读/写失败）时 current 已被本次删除清掉：内存会话绝不能
+                        // 再留着已删除的账号（否则按钮启动会拿它启动），只保留展示名
+                        sdoActiveSession = nil
                         status = "已删除 \(username) 的登录状态；切换到 \(next) 失败（钥匙串被锁或授权被拒），请重试"
                     }
                 } else {
@@ -703,6 +705,8 @@ final class LauncherModel: ObservableObject {
             }
             sdoSessionUsername = session.username
             sdoAccount = session.username
+            // 内存兜底同步：否则切换后钥匙串读失败时回落到切换前的旧账号
+            sdoActiveSession = session
             status = "已切换账号：\(session.username)"
         }
     }
@@ -771,8 +775,9 @@ final class LauncherModel: ObservableObject {
     /// 下载期间用户可浏览新闻/横幅——对齐上游「sheet 收集、进度在主面板」的交互），
     /// 状态/通知文案换成安装语境，通道本身与修复完全一致（幂等可续跑）。
     func sdoRepairGame(asInstall: Bool = false) {
-        // sdoCheckingIntegrity 已删（复查第4轮 L7）：全仓无写入点恒 false 的死状态
-        guard !sdoRepairing else { return }
+        // sdoCheckingIntegrity 已删（复查第4轮 L7）：全仓无写入点恒 false 的死状态。
+        // 游戏运行中/有运行中的实例时拒绝：修复会重下并替换正在被游戏读取的 game/ 文件
+        guard !sdoRepairing, runningGames == 0, phase != .playing else { return }
         sdoRepairing = true
         sdoRepairAsInstall = asInstall
         phase = .repairing
@@ -1044,9 +1049,8 @@ final class LauncherModel: ObservableObject {
             defer {
                 sdoGameRunning = false
                 // 启动成功后保持 .playing（手柄图标），由 sdoMonitor 在游戏退出后回 .ready；
-                // 「未安装但 game/ 有内容」的续跑分支已交接给修复链（phase == .repairing），
-                // 相位由修复链收尾，这里不动；修复 guard 拒绝时 phase 还是 .login，照常恢复
-                if !launched && phase != .repairing { phase = .ready }
+                // 修复进行中（含续跑分支交接给修复链）相位归修复链收尾，这里不动
+                if !launched && !sdoRepairing { phase = .ready }
             }
             // 先占忙碌态：钥匙串授权弹窗挂在后台事务里时，主界面不能停留在可交互的已登录视图
             // （否则窗口期内还能点「登录其他账号/删除登录状态」，与挂起的启动链竞态）
@@ -1057,20 +1061,26 @@ final class LauncherModel: ObservableObject {
                 await sdoPendingSessionDelete?.value
                 sdoPendingSessionDelete = nil
             }
-            // 等待授权/读盘期间用户可能从菜单发起「修复游戏文件」，与启动并发写同一
-            // game/ 目录会互相踩；修复已在跑就让启动让路（phase 已是 .repairing，defer 不回 ready）
-            guard !sdoRepairing else {
-                status = "游戏文件修复中，请稍后再启动"
-                return
-            }
             // 钥匙串读取挪出主线程（授权弹窗挂在后台事务里时不冻结 UI）；
             // 有 prefetchedSession（登录链刚拿到的会话）就不必再排队读一次
             let stored: SdoLoginSession? =
                 prefetchedSession == nil
                 ? (try? await backgroundWork { SdoCredentials.currentSession() }) ?? nil
                 : nil
-            // 钥匙串会话优先；「保存登录状态」关闭时回落到内存会话
-            guard let session = prefetchedSession ?? stored ?? sdoActiveSession else {
+            // 最长的等待（授权弹窗）在上面两段：等待期间用户可能从菜单发起「修复游戏文件」，
+            // 与启动并发写同一 game/ 目录会互相踩；修复已在跑就让启动让路
+            //（此时 phase 已是 .repairing，defer 不回 ready，相位归修复链收尾）
+            guard !sdoRepairing else {
+                status = "游戏文件修复中，请稍后再启动"
+                return
+            }
+            // 会话优先级：登录链刚拿到的 > 其余按「保存登录状态」分——
+            // 开：钥匙串 current > 内存兜底；关：内存会话（本次登录，即用户意图）>
+            // 钥匙串 current（清除失败时可能还是旧账号）
+            let session =
+                prefetchedSession
+                ?? (sdoKeepLogin ? (stored ?? sdoActiveSession) : (sdoActiveSession ?? stored))
+            guard let session else {
                 CNLog.sdo.error("startGame 跳过：无已保存会话")
                 notice = AppNotice(
                     "无法启动游戏",
