@@ -212,7 +212,9 @@ struct LauncherCommands: Commands {
             }.keyboardShortcut("r").disabled(
                 // 对齐 xom：未检测到安装（dx11.exe/ver 任一缺失）时置灰——修复走重下，
                 // 对空目录等于触发 270GB 全量下载，应走安装导引而不是修复
-                model.sdoRepairing || !LauncherModel.cnGameInstalled(at: Settings.gamePath))
+                model.sdoRepairing || model.sdoGameRunning || model.isBusy
+                    || model.phase == .playing || model.runningGames > 0
+                    || !LauncherModel.cnGameInstalled(at: Settings.gamePath))
             Divider()
             Button("Run Benchmark") { openWindow(id: "benchmark") }
         }
