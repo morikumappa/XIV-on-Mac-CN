@@ -358,8 +358,9 @@ struct LauncherView: View {
                         Text(sessionUser).font(.headline)
                             .lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        // 多账号切换：历史会话仍有效的账号（删除登录状态走「删除登录状态」按钮）
-                        if model.sdoSessionAccounts.count > 1 {
+                        // 多账号切换：历史会话仍有效的账号（删除登录状态走「删除登录状态」按钮）。
+                        // 非空即显示：删当前后激活失败只剩 1 个时也要有切换入口重试
+                        if !model.sdoSessionAccounts.isEmpty {
                             Menu {
                                 ForEach(model.sdoSessionAccounts, id: \.self) { name in
                                     Button {

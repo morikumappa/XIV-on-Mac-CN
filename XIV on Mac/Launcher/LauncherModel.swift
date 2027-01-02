@@ -624,7 +624,9 @@ final class LauncherModel: ObservableObject {
         sdoSessionUsername = account
         sdoAccount = account
         sdoSwitchingAccount = false
-        phase = .ready
+        // 游戏运行中重新登录（面板仍可达）不能把 .playing 打回 .ready：
+        // 否则启动按钮恢复可用，会二次拉起游戏实例
+        phase = runningGames > 0 ? .playing : .ready
         // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）
         sdoStartGame(prefetchedSession: session)
     }
@@ -645,8 +647,20 @@ final class LauncherModel: ObservableObject {
             }
             sdoSessionAccounts =
                 (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
-            if result.wasCurrent {
-                if let next = sdoSessionAccounts.first {
+            // 钥匙串 current 不是它（keepLogin=false 或保存失败等场景），但内存/展示是它：
+            // 同样要清掉，否则「已删除」的账号还能从内存兜底启动、面板也还显示已登录
+            let memoryOrDisplayHit =
+                result.wasCurrent
+                || sdoActiveSession?.username == username
+                || sdoSessionUsername == username
+            if memoryOrDisplayHit {
+                // 先清掉内存会话与展示名（用户名记忆保留），面板回未登录态：
+                // 激活失败时若保留已删除账号的展示名，会形成「显示已登录却启动不了」的死路
+                sdoSessionUsername = nil
+                sdoActiveSession = nil
+                // 只有钥匙串里删的确实是当前账号（wasCurrent）且还有其它会话才自动切换；
+                // 内存/展示命中但钥匙串删的不是当前（keepLogin=false 等）不代切，重新登录即可
+                if result.wasCurrent, let next = sdoSessionAccounts.first {
                     let session =
                         (try? await backgroundWork {
                             SdoCredentials.activateSession(username: next)
@@ -657,15 +671,11 @@ final class LauncherModel: ObservableObject {
                         sdoActiveSession = session
                         status = "已删除 \(username) 的登录状态，已切换到 \(session.username)"
                     } else {
-                        // 激活失败（读/写失败）时 current 已被本次删除清掉：内存会话绝不能
-                        // 再留着已删除的账号（否则按钮启动会拿它启动），只保留展示名
-                        sdoActiveSession = nil
-                        status = "已删除 \(username) 的登录状态；切换到 \(next) 失败（钥匙串被锁或授权被拒），请重试"
+                        status =
+                            "已删除 \(username) 的登录状态；自动切换到 \(next) 失败（钥匙串被锁或授权被拒），重新登录即可恢复"
                     }
                 } else {
-                    sdoSessionUsername = nil
-                    sdoActiveSession = nil
-                    status = "已删除登录状态，请重新登录"
+                    status = "已删除 \(username) 的登录状态"
                 }
             } else {
                 status = "已删除账号 \(username) 的登录状态"
@@ -1040,7 +1050,8 @@ final class LauncherModel: ObservableObject {
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
     func sdoStartGame(prefetchedSession: SdoLoginSession? = nil) {
-        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing, phase != .playing
+        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing,
+            runningGames == 0, phase != .playing
         else { return }
         // 同步占位防双击：钥匙串读取挪到后台后，读取期间主线程不再天然互斥
         sdoGameRunning = true
