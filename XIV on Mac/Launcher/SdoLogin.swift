@@ -427,7 +427,9 @@ enum SdoCredentials {
     /// 动机：ad-hoc 签名下每次更新 partition_id 都变，Keychain 里每条条目都要独立过一次
     /// 授权检查；旧版 account / session-current / session-<账号> 分散存，多账号会放大成
     /// N+2 次密码弹窗。合并成一条后，无论多少账号，更新后首次启动只需授权一次。
-    /// 账号名记忆（非机密）移到 UserDefaults，旧版遗留条目由一次性迁移清理。
+    /// 账号名记忆（非机密）移到 UserDefaults。旧版分散条目（account / session-current /
+    /// session-<账号>）一律不读内容，state 缺失时按空状态处理并顺手删掉旧条目——
+    /// 升级后重新登录一次即可，比逐条读旧键（每条都要过一次授权弹窗）省事。
     private struct StoredState: Codable {
         var version = 1
         var current: SdoLoginSession?
@@ -438,6 +440,7 @@ enum SdoCredentials {
     private static let keychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
     private static let stateKey = "state"
     private static let rememberedAccountKey = "sdoRememberedAccount"
+    private static let legacyPurgedKey = "sdoLegacyKeychainPurged"
 
     /// 串行队列：读-改-写（load → mutate → save）在同一事务内完成，避免并发覆盖
     private static let queueKey = DispatchSpecificKey<Void>()
@@ -455,36 +458,16 @@ enum SdoCredentials {
     // MARK: - 账号名记忆（UserDefaults，非机密）
 
     /// 上次登录用的账号名（只记名，不记密码）。
-    /// 空串等价不存在（旧版「删不掉就写空串」兜底留下的空值归一为 nil）
+    /// 空串等价不存在（清记忆/删不掉兜底留下的空值归一为 nil）
     static func rememberedAccount() -> String? {
-        onQueue {
-            migrateLegacyAccountUnlocked()
-            guard let value = UserDefaults.standard.string(forKey: rememberedAccountKey),
-                !value.isEmpty
-            else { return nil }
-            return value
-        }
+        guard let value = UserDefaults.standard.string(forKey: rememberedAccountKey),
+            !value.isEmpty
+        else { return nil }
+        return value
     }
 
     static func save(account: String) {
-        onQueue {
-            UserDefaults.standard.set(account, forKey: rememberedAccountKey)
-            // 旧版 Keychain 的 account 条目不再需要，顺手清掉（删除不触发授权弹窗）
-            try? keychain.remove("account")
-        }
-    }
-
-    /// 旧版把账号名存在 Keychain 的 account 条目；首次访问时搬到 UserDefaults 并清旧条目。
-    /// 用 object(forKey:) 区分「没迁移过（nil）」与「迁移过但没记忆账号（空串）」。
-    private static func migrateLegacyAccountUnlocked() {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: rememberedAccountKey) == nil else { return }
-        let legacy = keychain["account"] ?? ""
-        defaults.set(legacy, forKey: rememberedAccountKey)
-        try? keychain.remove("account")
-        if !legacy.isEmpty {
-            sdoLog.notice("旧版 Keychain account 条目已迁移到 UserDefaults")
-        }
+        UserDefaults.standard.set(account, forKey: rememberedAccountKey)
     }
 
     // MARK: - 会话（单条 state）
@@ -550,11 +533,8 @@ enum SdoCredentials {
         UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
         try? keychain.remove("password-\(username)")
         // 自动填充名指向被删记忆时清掉记忆
-        onQueue {
-            migrateLegacyAccountUnlocked()
-            if UserDefaults.standard.string(forKey: rememberedAccountKey) == username {
-                UserDefaults.standard.set("", forKey: rememberedAccountKey)
-            }
+        if UserDefaults.standard.string(forKey: rememberedAccountKey) == username {
+            UserDefaults.standard.set("", forKey: rememberedAccountKey)
         }
     }
 
@@ -593,7 +573,7 @@ enum SdoCredentials {
         }
     }
 
-    // MARK: - state 读写与旧版迁移
+    // MARK: - state 读写与旧版条目清理
 
     private static func loadStateUnlocked() -> StoredState {
         if let json = keychain[stateKey] {
@@ -606,7 +586,8 @@ enum SdoCredentials {
             sdoLog.error("sdo state 解码失败，按空状态处理")
             return StoredState()
         }
-        return migrateLegacyStateUnlocked()
+        purgeLegacyEntriesUnlocked()
+        return StoredState()
     }
 
     private static func saveStateUnlocked(_ state: StoredState) {
@@ -639,36 +620,20 @@ enum SdoCredentials {
         }
     }
 
-    /// beta8 及以前：account / session-current / session-<账号> 分散存。
-    /// 旧版条目不存在时直接返回空状态；存在时汇总进 state、再清旧条目（只做一次）。
-    /// 先写新条目后清旧条目：中途失败最多残留旧条目，不会丢会话。
-    private static func migrateLegacyStateUnlocked() -> StoredState {
-        var state = StoredState()
-        var hadLegacyItem = false
-        if let json = keychain["session-current"] {
-            hadLegacyItem = true
-            state.current = decodeSessionUnlocked(json)
-        }
+    /// beta8 及以前的条目（account / session-current / session-<账号> / password-<账号>）
+    /// 一律不读内容，直接删掉：SecItemDelete 不需要解密、不触发授权弹窗。
+    /// 删不掉（旧二进制的 owner 不匹配）也只是残留，永不再读；用户重新登录一次即可。
+    private static func purgeLegacyEntriesUnlocked() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: legacyPurgedKey) else { return }
         let names = knownAccounts()
-        for name in names {
-            guard let json = keychain["session-\(name)"] else { continue }
-            hadLegacyItem = true
-            state.sessions[name] = decodeSessionUnlocked(json)
-        }
-        guard hadLegacyItem else { return state }
-        if state.current != nil || !state.sessions.isEmpty {
-            saveStateUnlocked(state)
-            sdoLog.notice("旧版多条目 Keychain 已合并为单条 state")
-        }
+        try? keychain.remove("account")
         try? keychain.remove("session-current")
         for name in names {
             try? keychain.remove("session-\(name)")
+            try? keychain.remove("password-\(name)")
         }
-        return state
-    }
-
-    private static func decodeSessionUnlocked(_ json: String) -> SdoLoginSession? {
-        guard !json.isEmpty, let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(SdoLoginSession.self, from: data)
+        defaults.set(true, forKey: legacyPurgedKey)
+        sdoLog.notice("已清理旧版 Keychain 条目（不读内容），需重新登录")
     }
 }
