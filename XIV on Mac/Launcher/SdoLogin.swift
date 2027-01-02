@@ -423,7 +423,7 @@ enum SdoBridge {
 // MARK: - 凭据与会话存储（§6.3：自家 Keychain service，不碰 cas.sdo.com）
 
 enum SdoCredentials {
-    /// 单一 Keychain 条目 state（version=1）里放全部国服会话：current + 按账号分键的 sessions。
+    /// 单一 Keychain 条目（键 sdo-session，version=1）里放全部国服会话：current + 按账号分键的 sessions。
     /// 动机：ad-hoc 签名下每次更新 partition_id 都变，Keychain 里每条条目都要独立过一次
     /// 授权检查；旧版 account / session-current / session-<账号> 分散存，多账号会放大成
     /// N+2 次密码弹窗。合并成一条后，无论多少账号，更新后首次启动只需授权一次。
@@ -440,7 +440,7 @@ enum SdoCredentials {
     /// 与盛趣官方可能写入的 cas.sdo.com 条目彻底隔离（旧版用 server=cas.sdo.com 的
     /// Internet password，在钥匙串里容易和盛趣自己的条目混淆误删）
     private static let keychain = Keychain(service: "com.morikumappa.XIVonMacCN.sdo")
-    private static let stateKey = "state"
+    private static let stateKey = "sdo-session"
     private static let rememberedAccountKey = "sdoRememberedAccount"
 
     /// 串行队列：读-改-写（load → mutate → save）在同一事务内完成，避免并发覆盖
@@ -582,7 +582,7 @@ enum SdoCredentials {
             {
                 return state
             }
-            sdoLog.error("sdo state 解码失败，按空状态处理")
+            sdoLog.error("sdo-session 解码失败，按空状态处理")
             return StoredState()
         }
         // 旧版 cas.sdo.com 条目不再读取也不删除（不碰盛趣的命名空间），按空状态处理
@@ -600,7 +600,7 @@ enum SdoCredentials {
         do {
             try keychain.set(json, key: stateKey)
         } catch {
-            sdoLog.error("sdo state 写入失败：\(String(describing: error), privacy: .public)")
+            sdoLog.error("sdo-session 写入失败：\(String(describing: error), privacy: .public)")
         }
     }
 
@@ -611,10 +611,10 @@ enum SdoCredentials {
     private static func removeStateUnlocked() {
         do {
             try keychain.remove(stateKey)
-            sdoLog.notice("keychain remove ok：state")
+            sdoLog.notice("keychain remove ok：sdo-session")
         } catch {
             sdoLog.error(
-                "keychain remove 失败 state：\(String(describing: error), privacy: .public)，改写为空值兜底")
+                "keychain remove 失败 sdo-session：\(String(describing: error), privacy: .public)，改写为空值兜底")
             try? keychain.set("", key: stateKey)
         }
     }
