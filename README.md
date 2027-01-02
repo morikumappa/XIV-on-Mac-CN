@@ -64,7 +64,7 @@ SwiftUI 外壳 + .NET NativeAOT 登录内核，Wine启动游戏。
 3. 首次启动会进入安装导引：选择安装方式 → 自动下载国服客户端 → 登录进游戏。
 4. 数据目录独立于国际服工具（`~/Library/Application Support/XIV on Mac CN/`），两者可共存。
 5. v5.7.1.beta7 起支持应用内自动更新（菜单「检查更新」）；beta6 及更早版本升级需手动下载新包替换。
-6. 应用为 ad-hoc 签名，每次更新后首次启动会弹一次钥匙串授权，点「允许」/「始终允许」即可（这是 ad-hoc 签名的限制）。所有会话已合并在单条 Keychain 条目 `com.morikumappa.XIVonMacCN.sdo` 里，无论登录几个账号都只弹一次；从旧版升级到本版需重新登录一次（旧版 `cas.sdo.com` 下的条目不再使用，可自行在「钥匙串访问」里删除）。
+6. 应用为 ad-hoc 签名，每次更新后首次启动会弹一次钥匙串授权，点「允许」/「始终允许」即可（这是 ad-hoc 签名的限制）。所有会话已合并在单条 Keychain 条目里（服务 `com.morikumappa.XIVonMacCN.sdo`，账户 `sdo-session`），无论登录几个账号都只弹一次；从旧版升级到本版需重新登录一次（旧版 `cas.sdo.com` 下的条目不再使用，可自行在「钥匙串访问」里删除——只删本应用创建的 `account`/`session-…` 条目，不要动盛趣官方客户端自己的条目）。
 
 升级说明：从旧版本升级后首次启动会重建 wine prefix（一次性，几十秒），已安装的游戏路径不受影响。详见[已知问题](https://github.com/morikumappa/XIV-on-Mac-CN/issues/1)。
 

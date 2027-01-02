@@ -440,7 +440,7 @@ enum SdoCredentials {
         init() {}
 
         /// 合成 Codable 不使用属性默认值（非可选属性缺 key 直接抛错），显式 decodeIfPresent：
-        /// 缺 version/sessions 的旧数据、被截断的数据也能解码，避免整包被当损坏清掉
+        /// 缺 version/sessions 的数据也能解码，避免整包被当损坏清掉
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -490,16 +490,18 @@ enum SdoCredentials {
 
     // MARK: - 会话（单条 state）
 
-    static func saveSession(_ session: SdoLoginSession) {
+    /// 保存会话（current + 按账号分键）。返回是否成功落盘，失败时调用方应提示用户
+    @discardableResult
+    static func saveSession(_ session: SdoLoginSession) -> Bool {
         onQueue {
             // 读失败（被锁/授权被拒）不能当空状态写回：会把已有账号的会话全部覆盖掉
             guard var state = loadStateUnlocked() else {
                 sdoLog.error("sdo-session 读取失败，本次会话未保存")
-                return
+                return false
             }
             state.current = session
             state.sessions[session.username] = session
-            saveStateUnlocked(state)
+            return saveStateUnlocked(state)
         }
     }
 
@@ -520,19 +522,22 @@ enum SdoCredentials {
     }
 
     /// 删除登录状态；删的是当前登录账号时同时清 current。
-    /// 用户名记忆（记名）保留。返回是否删了当前账号。
-    @discardableResult
-    static func removeSession(username: String) -> Bool {
+    /// 用户名记忆（记名）保留。
+    /// 返回 (wasCurrent: 是否删的是当前账号, saved: 是否成功落盘)。
+    static func removeSession(username: String) -> (wasCurrent: Bool, saved: Bool) {
         onQueue {
-            guard var state = loadStateUnlocked() else { return false }
+            guard var state = loadStateUnlocked() else {
+                sdoLog.error("sdo-session 读取失败，本次删除未执行")
+                return (false, false)
+            }
             let wasCurrent = state.current?.username == username
             if wasCurrent { state.current = nil }
             state.sessions.removeValue(forKey: username)
-            saveStateUnlocked(state)
-            if wasCurrent {
+            let saved = saveStateUnlocked(state)
+            if wasCurrent, saved {
                 sdoLog.notice("removeSession：\(username, privacy: .public) 为当前登录账号，current 已清")
             }
-            return wasCurrent
+            return (wasCurrent, saved)
         }
     }
 
@@ -600,16 +605,22 @@ enum SdoCredentials {
             return nil
         }
         guard let json, !json.isEmpty else { return StoredState() }
-        guard let data = json.data(using: .utf8),
-            let state = try? JSONDecoder().decode(StoredState.self, from: data)
-        else {
-            sdoLog.error("sdo-session 解码失败，按空状态处理（数据已损坏，重新登录即可恢复）")
+        guard let data = json.data(using: .utf8) else {
+            sdoLog.error("sdo-session 数据无法转 UTF-8，按空状态处理")
             return StoredState()
         }
-        if state.version > 1 {
-            // 未来版本的数据：只读不写，避免旧代码把它当垃圾覆盖
-            sdoLog.error("sdo-session 版本 \(state.version) 高于本版支持（1），放弃本次读写")
+        // 先做只读版本探测再全量解码：未来版本若是不兼容的字段形状，完整解码会抛错，
+        // 不能让它落进「解码失败按空状态处理」把 v2 数据覆盖掉
+        struct VersionProbe: Decodable { let version: Int? }
+        if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
+            let v = probe.version, v > 1
+        {
+            sdoLog.error("sdo-session 版本 \(v) 高于本版支持（1），不读也不写（仅保护不覆盖）")
             return nil
+        }
+        guard let state = try? JSONDecoder().decode(StoredState.self, from: data) else {
+            sdoLog.error("sdo-session 解码失败，按空状态处理（数据已损坏，重新登录即可恢复）")
+            return StoredState()
         }
         return state
     }
