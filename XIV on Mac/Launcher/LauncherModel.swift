@@ -1018,14 +1018,13 @@ final class LauncherModel: ObservableObject {
         guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing,
             runningGames == 0, phase != .playing
         else { return }
-        // 会话优先级：登录链刚拿到的（preferredSession）> 其余按「保存登录状态」分——
-        // 开：钥匙串 current > 内存兜底；关：内存会话（本次登录，即用户意图）>
-        // 钥匙串 current（清除失败时可能还是旧账号）。只在确实需要时才读一次钥匙串
+        // 会话优先级：登录链刚拿到的（preferredSession）> 内存会话（sdoActiveSession，
+        // 只在登录/切换成功时写入且与钥匙串一致，冷启动恒为 nil）> 钥匙串 current。
+        // 内存优先对「保存登录状态」开/关都成立：防「保存失败但读成功」时钥匙串旧账号
+        // 压过刚登录账号；只在内存缺失时才读一次钥匙串
         let session: SdoLoginSession?
         if let preferredSession {
             session = preferredSession
-        } else if sdoKeepLogin {
-            session = SdoCredentials.currentSession() ?? sdoActiveSession
         } else {
             session = sdoActiveSession ?? SdoCredentials.currentSession()
         }
