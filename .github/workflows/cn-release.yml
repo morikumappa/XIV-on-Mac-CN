@@ -159,6 +159,8 @@ jobs:
           if gh release view appcast --json assets -q '.assets[].name' 2>/dev/null | grep -qx appcast.xml; then
             gh release download appcast --pattern appcast.xml -D appcast --clobber
           else
+            # 骨架没有 <items> 包装：<item> 必须是 <channel> 的直接子元素，
+            # Sparkle 用 XPath /rss/channel/item 找条目，包一层就永远 0 条（beta8 实测翻车）
             cat > appcast/appcast.xml <<'SKELETON'
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:df="http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -167,7 +169,6 @@ jobs:
               <link>https://github.com/morikumappa/XIV-on-Mac-CN</link>
               <description>国服启动器更新</description>
               <language>zh-cn</language>
-              <items></items>
             </channel>
           </rss>
           SKELETON
@@ -190,9 +191,10 @@ jobs:
           """
           path = "appcast/appcast.xml"
           text = open(path, encoding="utf-8").read()
-          # 重跑同 tag 先移除旧条目，避免重复
-          text = re.sub(rf'    <item>(?:(?!    <item>|</items>).)*?{re.escape(url)}(?:(?!    <item>|</items>).)*?</item>\n?', "", text, flags=re.S)
-          text = text.replace("    <items>", "    <items>\n" + item, 1)
+          # 重跑同 tag 先移除旧条目，避免重复（以 <item>…</item> 为界，不依赖 <items> 包装）
+          text = re.sub(rf'<item>(?:(?!<item>|</channel>).)*?{re.escape(url)}(?:(?!<item>|</channel>).)*?</item>\n?', "", text, flags=re.S)
+          # 新条目直接插到 </channel> 前（item 必须是 channel 的直接子元素，见骨架注释）
+          text = text.replace("  </channel>", item.rstrip() + "\n  </channel>", 1)
           open(path, "w", encoding="utf-8").write(text)
           PYEOF
 
