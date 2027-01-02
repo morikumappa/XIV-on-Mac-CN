@@ -635,7 +635,7 @@ final class LauncherModel: ObservableObject {
             "deleteRememberedAccount：\(username, privacy: .public)")
     }
 
-    /// P8-B：激活另一已登录账号（把该账号会话写回 session-current）
+    /// P8-B：激活另一已登录账号（把该账号会话写回 current）
     func sdoActivateAccount(_ username: String) {
         Task {
             let session = try? await backgroundWork {
@@ -660,7 +660,7 @@ final class LauncherModel: ObservableObject {
         sdoLogin(account: sdoAccount, password: sdoPassword)
     }
 
-    /// 账密登录：成功则会话进 Keychain（cas.sdo.com），错误走中文 notice。
+    /// 账密登录：成功则会话进 Keychain（自家 service 的 sdo-session 条目），错误走中文 notice。
     /// 登录期间 phase = .login（与 xom 国际服主按钮一致：面板出转圈，成功/失败回 ready）。
     /// 复查第4轮 L4：otp 参数删除——全仓唯一调用点传 nil，动态密码走密码框；
     /// 后端 SdoExports 的 otp 形参保留占位（ABI 不动），见其注释
@@ -972,7 +972,7 @@ final class LauncherModel: ObservableObject {
     }
 
     /// P4 启动游戏：用 Keychain 里的国服会话（sndaId/tgt/guid）走 TGT 实时换 ticket → wine 启动链
-    /// 只读 Keychain 里唯一的 state 条目（全部账号会话合并在一条里），更新后授权弹窗恒定一次
+    /// 只读 Keychain 里唯一的 sdo-session 条目（全部账号会话合并在一条里），更新后授权弹窗恒定一次
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
     func sdoStartGame() {

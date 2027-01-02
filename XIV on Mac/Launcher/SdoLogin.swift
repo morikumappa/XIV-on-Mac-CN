@@ -428,7 +428,7 @@ enum SdoCredentials {
     /// 授权检查；旧版 account / session-current / session-<账号> 分散存，多账号会放大成
     /// N+2 次密码弹窗。合并成一条后，无论多少账号，更新后首次启动只需授权一次。
     /// 账号名记忆（非机密）移到 UserDefaults。旧版分散条目不再读取也不删（不碰
-    /// cas.sdo.com，避免将来与盛趣自己的条目重名误删），state 缺失就按空状态处理，
+    /// cas.sdo.com，避免将来与盛趣自己的条目重名误删），sdo-session 缺失就按空状态处理，
     /// 升级后重新登录一次即可。
     private struct StoredState: Codable {
         var version = 1
