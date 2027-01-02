@@ -3,7 +3,7 @@
 //  XIV on Mac
 //
 //  CN：国服登录模型层（开发计划 §5.5/§6/附录 A）。
-//  桥接 XIVLauncher.NativeAOT 的 trySdo* 导出；Keychain service 走 cas.sdo.com（§6.3）。
+//  桥接 XIVLauncher.NativeAOT 的 trySdo* 导出；Keychain 用自家 service 名（旧 cas.sdo.com 条目只清不读）。
 //
 
 import Foundation
@@ -436,11 +436,15 @@ enum SdoCredentials {
         var sessions: [String: SdoLoginSession] = [:]
     }
 
-    /// Keychain service 用 cas.sdo.com（§4.3/§6.3），与国际服 square-enix 的存储隔离
-    private static let keychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
+    /// 国服会话 Keychain：自家 service 名 + generic password（应用密码）类型，
+    /// 与盛趣官方可能写入的 cas.sdo.com 条目彻底隔离（旧版用 server=cas.sdo.com 的
+    /// Internet password，在钥匙串里容易和盛趣自己的条目混淆误删）
+    private static let keychain = Keychain(service: "com.morikumappa.XIVonMacCN.sdo")
+    /// 旧版条目（cas.sdo.com 的 Internet password）：只用于删除，不读内容
+    private static let legacyKeychain = Keychain(server: "https://cas.sdo.com", protocolType: .https)
     private static let stateKey = "state"
     private static let rememberedAccountKey = "sdoRememberedAccount"
-    private static let legacyPurgedKey = "sdoLegacyKeychainPurged"
+    private static let legacyPurgedKey = "sdoLegacyKeychainPurged2"
 
     /// 串行队列：读-改-写（load → mutate → save）在同一事务内完成，避免并发覆盖
     private static let queueKey = DispatchSpecificKey<Void>()
@@ -531,7 +535,7 @@ enum SdoCredentials {
         var list = UserDefaults.standard.stringArray(forKey: "sdoKnownAccounts") ?? []
         list.removeAll { $0 == username }
         UserDefaults.standard.set(list, forKey: "sdoKnownAccounts")
-        try? keychain.remove("password-\(username)")
+        try? legacyKeychain.remove("password-\(username)")
         // 自动填充名指向被删记忆时清掉记忆
         if UserDefaults.standard.string(forKey: rememberedAccountKey) == username {
             UserDefaults.standard.set("", forKey: rememberedAccountKey)
@@ -620,20 +624,21 @@ enum SdoCredentials {
         }
     }
 
-    /// beta8 及以前的条目（account / session-current / session-<账号> / password-<账号>）
+    /// 旧版条目（cas.sdo.com 的 Internet password，含本 PR 早期构建写过的 state）
     /// 一律不读内容，直接删掉：SecItemDelete 不需要解密、不触发授权弹窗。
     /// 删不掉（旧二进制的 owner 不匹配）也只是残留，永不再读；用户重新登录一次即可。
     private static func purgeLegacyEntriesUnlocked() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: legacyPurgedKey) else { return }
         let names = knownAccounts()
-        try? keychain.remove("account")
-        try? keychain.remove("session-current")
+        try? legacyKeychain.remove("account")
+        try? legacyKeychain.remove("state")
+        try? legacyKeychain.remove("session-current")
         for name in names {
-            try? keychain.remove("session-\(name)")
-            try? keychain.remove("password-\(name)")
+            try? legacyKeychain.remove("session-\(name)")
+            try? legacyKeychain.remove("password-\(name)")
         }
         defaults.set(true, forKey: legacyPurgedKey)
-        sdoLog.notice("已清理旧版 Keychain 条目（不读内容），需重新登录")
+        sdoLog.notice("已清理旧版 cas.sdo.com Keychain 条目（不读内容），需重新登录")
     }
 }
