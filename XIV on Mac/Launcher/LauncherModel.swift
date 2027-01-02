@@ -573,15 +573,28 @@ final class LauncherModel: ObservableObject {
         let session = SdoLoginSession(
             username: account, sndaId: outcome.SndaId, tgt: outcome.Tgt,
             quickLoginSecret: outcome.QuickLoginSecret, guid: outcome.Guid)
+        // 内存会话兜底：无论「保存登录状态」开与关都更新。写盘失败或后续启动链授权被拒时，
+        // 按钮启动回落到它，而不是残留的更早账号
+        sdoActiveSession = session
         if sdoKeepLogin {
             // 账号名/会话写盘挪出主线程（授权弹窗挂在后台事务里时不冻结 UI）；
-            // 写盘失败要让用户知道：勾了「保存登录状态」却没存上，重启后需重新登录
+            // 写盘失败要让用户知道：勾了「保存登录状态」却没存上，重启后需重新登录。
+            // 保存与列表刷新放在同一事务之后：sessionAccounts 才能看到刚保存的账号
             Task { @MainActor in
-                let saved =
-                    (try? await backgroundWork {
-                        SdoCredentials.save(account: account)
-                        return SdoCredentials.saveSession(session)
-                    }) ?? false
+                let result = try? await backgroundWork {
+                    SdoCredentials.save(account: account)
+                    let saved = SdoCredentials.saveSession(session)
+                    SdoCredentials.recordAccount(account)
+                    return (saved, SdoCredentials.knownAccounts(), SdoCredentials.sessionAccounts())
+                }
+                guard let (saved, accounts, sessionAccounts) = result else {
+                    notice = AppNotice(
+                        "会话保存失败",
+                        "登录状态未能写入钥匙串（可能被锁或授权被拒），本次仍可启动游戏，重启后需重新登录")
+                    return
+                }
+                sdoAccounts = accounts
+                sdoSessionAccounts = sessionAccounts
                 if !saved {
                     notice = AppNotice(
                         "会话保存失败",
@@ -592,11 +605,14 @@ final class LauncherModel: ObservableObject {
             // 钥匙串里可能还留着上次保存的会话；不清掉的话重启后会回到旧账号。
             // 删除任务挂到 sdoPendingSessionDelete，启动按钮路径会先等它完成再读钥匙串；
             // 本次启动用 prefetchedSession（内存里刚拿到的会话），与这次后台删除无顺序依赖
-            sdoActiveSession = session
             sdoPendingSessionDelete = Task { @MainActor in
                 let cleared =
                     (try? await backgroundWork { SdoCredentials.deleteCurrentSession() }) ?? false
                 if !cleared {
+                    // 用户明确关了「保存登录状态」，清不掉等于没兑现，必须让他知道
+                    notice = AppNotice(
+                        "旧登录状态清除失败",
+                        "已保存的旧会话未能从钥匙串清除（可能被锁或授权被拒），重启后仍会保持上次登录")
                     CNLog.sdo.error("deleteCurrentSession 失败：旧会话未清掉，重启后会回到旧账号")
                 }
             }
@@ -609,19 +625,6 @@ final class LauncherModel: ObservableObject {
         sdoAccount = account
         sdoSwitchingAccount = false
         phase = .ready
-        if sdoKeepLogin {
-            Task { @MainActor in
-                // 列表读取也在后台：sessionAccounts 会读 Keychain，不能卡主线程
-                let lists = try? await backgroundWork {
-                    SdoCredentials.recordAccount(account)
-                    return (SdoCredentials.knownAccounts(), SdoCredentials.sessionAccounts())
-                }
-                if let lists {
-                    sdoAccounts = lists.0
-                    sdoSessionAccounts = lists.1
-                }
-            }
-        }
         // 登录成功不弹通知，直接走「启动游戏」一条链（查增量 → 更新 → 启动）
         sdoStartGame(prefetchedSession: session)
     }
@@ -634,12 +637,15 @@ final class LauncherModel: ObservableObject {
             let result =
                 (try? await backgroundWork { SdoCredentials.removeSession(username: username) })
                 ?? (wasCurrent: false, saved: false)
-            sdoSessionAccounts =
-                (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
             if !result.saved {
+                // 读/写失败时不再刷新列表：sessionAccounts 读失败会返回空，别把面板清掉
                 status = "删除登录状态失败（钥匙串被锁或授权被拒），请重试"
                 CNLog.sdo.error("removeSession 失败：\(username, privacy: .public)")
-            } else if result.wasCurrent {
+                return
+            }
+            sdoSessionAccounts =
+                (try? await backgroundWork { SdoCredentials.sessionAccounts() }) ?? []
+            if result.wasCurrent {
                 if let next = sdoSessionAccounts.first {
                     let session =
                         (try? await backgroundWork {
@@ -648,11 +654,11 @@ final class LauncherModel: ObservableObject {
                     if let session {
                         sdoSessionUsername = session.username
                         sdoAccount = session.username
+                        sdoActiveSession = session
                         status = "已删除 \(username) 的登录状态，已切换到 \(session.username)"
                     } else {
-                        sdoSessionUsername = nil
-                        sdoActiveSession = nil
-                        status = "已删除登录状态，请重新登录"
+                        // 激活失败（读/写失败）不该清内存态：保留现状，提示重试
+                        status = "已删除 \(username) 的登录状态；切换到 \(next) 失败（钥匙串被锁或授权被拒），请重试"
                     }
                 } else {
                     sdoSessionUsername = nil
@@ -1029,7 +1035,7 @@ final class LauncherModel: ObservableObject {
     /// 更新触发与 xom 原版 login() 一致：主按钮一条链——先查增量（对应原版 pendingPatches 检查），
     /// 有更新先装（phase=.login 忙碌页 + 状态栏进度），装完/最新才启动；检查或更新失败中止启动。
     func sdoStartGame(prefetchedSession: SdoLoginSession? = nil) {
-        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, phase != .playing
+        guard !sdoGameRunning, !sdoV3Checking, !sdoV3Updating, !sdoRepairing, phase != .playing
         else { return }
         // 同步占位防双击：钥匙串读取挪到后台后，读取期间主线程不再天然互斥
         sdoGameRunning = true
@@ -1038,17 +1044,24 @@ final class LauncherModel: ObservableObject {
             defer {
                 sdoGameRunning = false
                 // 启动成功后保持 .playing（手柄图标），由 sdoMonitor 在游戏退出后回 .ready；
-                // 「未安装但 game/ 有内容」的续跑分支已进 .repairing，phase 交给修复链收尾
-                if !launched && !sdoRepairing { phase = .ready }
+                // 「未安装但 game/ 有内容」的续跑分支已交接给修复链（phase == .repairing），
+                // 相位由修复链收尾，这里不动；修复 guard 拒绝时 phase 还是 .login，照常恢复
+                if !launched && phase != .repairing { phase = .ready }
             }
             // 先占忙碌态：钥匙串授权弹窗挂在后台事务里时，主界面不能停留在可交互的已登录视图
             // （否则窗口期内还能点「登录其他账号/删除登录状态」，与挂起的启动链竞态）
             phase = .login
-            status = "正在检查游戏更新…"
+            status = "正在读取登录状态…"
             // 「保存登录状态」关闭时的旧会话删除可能还没跑完，先等它再读钥匙串
             if prefetchedSession == nil {
                 await sdoPendingSessionDelete?.value
                 sdoPendingSessionDelete = nil
+            }
+            // 等待授权/读盘期间用户可能从菜单发起「修复游戏文件」，与启动并发写同一
+            // game/ 目录会互相踩；修复已在跑就让启动让路（phase 已是 .repairing，defer 不回 ready）
+            guard !sdoRepairing else {
+                status = "游戏文件修复中，请稍后再启动"
+                return
             }
             // 钥匙串读取挪出主线程（授权弹窗挂在后台事务里时不冻结 UI）；
             // 有 prefetchedSession（登录链刚拿到的会话）就不必再排队读一次
@@ -1059,7 +1072,10 @@ final class LauncherModel: ObservableObject {
             // 钥匙串会话优先；「保存登录状态」关闭时回落到内存会话
             guard let session = prefetchedSession ?? stored ?? sdoActiveSession else {
                 CNLog.sdo.error("startGame 跳过：无已保存会话")
-                notice = AppNotice("无法启动游戏", "尚未登录国服或会话缺失，请先完成登录")
+                notice = AppNotice(
+                    "无法启动游戏",
+                    "尚未登录国服或会话缺失（钥匙串被锁或授权被拒时也会这样），请先完成登录")
+                status = "尚未登录国服"
                 return
             }
             let outcome = SdoLoginOutcome(
@@ -1080,6 +1096,7 @@ final class LauncherModel: ObservableObject {
                     return
                 }
                 CNLog.sdo.notice("startGame → 未安装游戏，弹出全新安装导引")
+                status = "待完成国服客户端安装"
                 sheet = .sdoInstall
                 return
             }

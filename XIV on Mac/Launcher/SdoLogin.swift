@@ -454,6 +454,20 @@ enum SdoCredentials {
     /// 与盛趣官方可能写入的 cas.sdo.com 条目彻底隔离（旧版用 server=cas.sdo.com 的
     /// Internet password，在钥匙串里容易和盛趣自己的条目混淆误删）
     private static let keychain = Keychain(service: "com.morikumappa.XIVonMacCN.sdo")
+
+    /// 任意 JSON object 都能解（只探测形状，不取值）；非 object（损坏/截断）会抛错
+    private struct AnyObjectProbe: Decodable {
+        init(from decoder: Decoder) throws {
+            struct AnyKey: CodingKey {
+                var stringValue: String
+                init?(stringValue: String) { self.stringValue = stringValue }
+                var intValue: Int? { nil }
+                init?(intValue: Int) { return nil }
+            }
+            _ = try decoder.container(keyedBy: AnyKey.self)
+        }
+    }
+
     private static let stateKey = "sdo-session"
     private static let rememberedAccountKey = "sdoRememberedAccount"
 
@@ -580,13 +594,14 @@ enum SdoCredentials {
         }
     }
 
-    /// 切换激活账号：把该账号的会话写回 current
+    /// 切换激活账号：把该账号的会话写回 current。读/写失败返回 nil（调用方提示重试）
     static func activateSession(username: String) -> SdoLoginSession? {
         onQueue {
             guard var state = loadStateUnlocked() else { return nil }
             guard let session = state.sessions[username] else { return nil }
             state.current = session
-            saveStateUnlocked(state)
+            // 写失败不能当切换成功：current 没落盘，下次启动会回到别的账号
+            guard saveStateUnlocked(state) else { return nil }
             return session
         }
     }
@@ -612,10 +627,17 @@ enum SdoCredentials {
         // 先做只读版本探测再全量解码：未来版本若是不兼容的字段形状，完整解码会抛错，
         // 不能让它落进「解码失败按空状态处理」把 v2 数据覆盖掉
         struct VersionProbe: Decodable { let version: Int? }
-        if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
-            let v = probe.version, v > 1
-        {
+        let probe = try? JSONDecoder().decode(VersionProbe.self, from: data)
+        if let probe, let v = probe.version, v > 1 {
             sdoLog.error("sdo-session 版本 \(v) 高于本版支持（1），不读也不写（仅保护不覆盖）")
+            return nil
+        }
+        if probe == nil,
+            (try? JSONDecoder().decode(AnyObjectProbe.self, from: data)) != nil
+        {
+            // version 字段形状认不出来（未来版本改类型/结构）：只要还是 JSON object
+            // 就按未知版本保护；整个解不出 object 才算真损坏，按空状态处理
+            sdoLog.error("sdo-session 版本字段无法识别，不读也不写（仅保护不覆盖）")
             return nil
         }
         guard let state = try? JSONDecoder().decode(StoredState.self, from: data) else {
